@@ -43,11 +43,14 @@ class CnMuseums(Source):
             d = json.loads((self.raw_dir / f"nb_{YEAR}_p{p}.json").read_text())
             if d.get("code") not in (1000, "1000"):
                 raise RuntimeError(f"cn_museums page {p}: code {d.get('code')}")
-            rows = d["data"]["records"] if isinstance(d.get("data"), dict) else d["data"]
+            rows = d["rows"]["records"]
+            total = d.get("totalCount")
             recs.extend(rows)
             if p == PAGES and len(rows) == PAGE_SIZE:
                 raise RuntimeError("cn_museums: last page is full; raise PAGES")
         ids = {r.get("id") or r.get("nb_ID") or json.dumps(r, sort_keys=True) for r in recs}
+        if len(recs) != total:
+            raise RuntimeError(f"cn_museums: {len(recs)} records, the server says {total}")
         counts = Counter({c: 0 for c in banner})
         visitors = Counter({c: 0 for c in banner})
         dropped = Counter()
