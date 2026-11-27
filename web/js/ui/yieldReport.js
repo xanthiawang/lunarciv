@@ -159,6 +159,7 @@ export function buildReport(key, { nation, states, cities, lenses, lensVintage }
   if (key === "population") reportPopulation(rep, n, st, metros);
   else if (key === "unemployment") reportUnemployment(rep, n, st, metros);
   else if (key === "gold") reportGold(rep, nation, n, st, metros);
+  else if (def.unit === "count") reportCount(rep, def, nation, n, st, metros); // lunar branch: universities, museums
   else if (isMoneyUnit(def.unit)) reportValue(rep, def, nation, n, st, metros);
   else reportJobs(rep, def, nation, n, st, metros);
   return rep;
@@ -271,6 +272,23 @@ function reportValue(rep, def, nation, n, st, metros) {
     {
       id: "rel", label: "占 GDP 比重", hint: `该项 ÷ 本地 GDP；只比较常住人口 ${compact(METRO_MIN)} 以上的城市。`,
       states: rank(st, sh, { fmt: (v) => pct(v), exact: (v) => pct(v, 2) }), metros: rank(metros, sh, { fmt: (v) => pct(v), exact: (v) => pct(v, 2), min: METRO_MIN }),
+    },
+  ];
+}
+
+// lunar branch: a yield that counts places (universities, museums): the total, per million residents, and the leaders.
+function reportCount(rep, def, nation, n, st, metros) {
+  const key = def.key;
+  const perM = ratio(rep.total, n.population);
+  if (perM != null) rep.context.push(`每百万常住人口 ${(perM * 1e6).toFixed(1)} 个`);
+  const y = (o) => o.yields?.[key];
+  const pm = (o) => { const r = ratio(y(o), o.population); return r == null ? null : r * 1e6; };
+  rep.boards.modes = [
+    { id: "abs", label: "最多", states: rank(st, y, { fmt: int, exact: int }), metros: rank(metros, y, { fmt: int, exact: int }) },
+    {
+      id: "rel", label: "每百万人", hint: `该项 ÷ 常住人口 × 100 万；只比较常住人口 ${compact(METRO_MIN)} 以上的城市。`,
+      states: rank(st, pm, { fmt: (v) => v.toFixed(1), exact: (v) => v.toFixed(2) }),
+      metros: rank(metros, pm, { fmt: (v) => v.toFixed(1), exact: (v) => v.toFixed(2), min: METRO_MIN }),
     },
   ];
 }

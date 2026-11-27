@@ -33,9 +33,9 @@ from ..core.hexgrid import HexGrid
 from ..core.paths import WEB_DATA
 from ..core.store import load_interim, write_web
 from . import growth
-from .yields import CNY_FIELD, YIELD_KEYS, basis_value, choose_bases
+from .yields import CNY_FIELD, YIELD_KEYS, basis_value, choose_bases, with_counts
 
-REQUIRES = ["_world", "cn_boundaries", "cn_stats_city", "cn_city_industry", "nation.json", "resources.json"]
+REQUIRES = ["_world", "cn_boundaries", "cn_stats_city", "cn_city_industry", "cn_universities", "cn_museums", "nation.json", "resources.json"]
 PRODUCES = ["states.json"]
 
 MIN_LABEL_KM, MAX_LABEL_KM = 14.0, 110.0  # suggested font height range, map km
@@ -198,12 +198,14 @@ def published_bases(web_dir: Path = WEB_DATA) -> dict | None:
     except ValueError:
         return None
     ys = {y.get("key"): y for y in nat.get("yields") or [] if isinstance(y, dict)}
-    if set(ys) != set(YIELD_KEYS) or any(y.get("unit") not in ("persons", "cny") for y in ys.values()):
+    if set(ys) != set(YIELD_KEYS) or any(y.get("unit") not in ("persons", "cny", "count") for y in ys.values()):
         return None
     out = {}
     for key, y in ys.items():
         if y["unit"] == "persons":
             basis = ("persons", list(y.get("industries") or [])) if y.get("industries") else None
+        elif y["unit"] == "count":
+            basis = ("count", y["basis"]) if y.get("basis") else None
         else:
             basis = ("cny", CNY_FIELD[key]) if key in CNY_FIELD else None
         if basis and isinstance(cities, list) and cities and all((c.get("yields") or {}).get(key) is None for c in cities):
@@ -245,7 +247,7 @@ def build() -> None:
     world = load_interim("_world")
     bounds = load_interim("cn_boundaries")
     stats = load_interim("cn_stats_city")
-    ind = load_interim("cn_city_industry")
+    ind = with_counts(load_interim("cn_city_industry"))  # lunar branch: count bases
     grid = HexGrid(**world["grid"])
     owner = world["owner"]
     year = stats["year"]

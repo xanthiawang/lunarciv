@@ -29,9 +29,12 @@ BASES: dict[str, list[tuple[str, object]]] = {
     "food": [("persons", ["A"]), ("cny", "va_primary")],
     "production": [("persons", ["B", "C", "D", "E"]), ("cny", "va_secondary")],
     "gold": [("cny", "gdp")],
-    "science": [("persons", ["I", "M"]), ("cny", "rd_expenditure")],
-    "culture": [("persons", ["R"])],
+    "science": [("persons", ["I", "M"]), ("cny", "rd_expenditure"), ("count", "universities")],
+    "culture": [("persons", ["R"]), ("count", "museums")],
 }
+# lunar branch: two count bases with full coverage, from national lists (sources cn_universities, cn_museums), merged
+# into the industry records by with_counts(). A city on the list's territory with none is a real 0, never null.
+COUNT_SOURCES = {"universities": "cn_universities", "museums": "cn_museums"}
 CNY_FIELD = {"food": "va_primary", "production": "va_secondary", "gold": "gdp", "science": "rd_expenditure"}
 
 # Display metadata (labels are Chinese, the frontend shows them as is).
@@ -53,7 +56,34 @@ BASIS_TEXT = {
     ("science", "persons"): "信息传输、软件和信息技术服务业与科学研究和技术服务业（I、M 门类）城镇非私营单位就业人员",
     ("science", "cny"): "研究与试验发展（R&D）经费内部支出（元）",
     ("culture", "persons"): "文化、体育和娱乐业（R 门类）城镇非私营单位就业人员",
+    ("science", "count"): "普通高等学校数（所，按学校所在地）",
+    ("culture", "count"): "备案博物馆数（家，按博物馆所在地级单位）",
 }
+COUNT_SOURCE_TEXT = {
+    "universities": "教育部《全国高等学校名单》，截至 2026 年 6 月 17 日",
+    "museums": "国家文物局全国博物馆年度报告信息系统，2025 年度",
+}
+
+
+def with_counts(ind: dict) -> dict:
+    """A copy of the cn_city_industry interim with the count bases added to its city, province and nation records.
+    A missing count interim leaves its basis absent (so the yield falls back to the next rule)."""
+    from ..core.store import load_interim
+
+    out = {**ind, "cities": {k: dict(v) for k, v in ind.get("cities", {}).items()},
+           "provinces": {k: dict(v) for k, v in ind.get("provinces", {}).items()},
+           "nation": dict(ind.get("nation") or {})}
+    for field, src in COUNT_SOURCES.items():
+        try:
+            d = load_interim(src)
+        except FileNotFoundError:
+            continue
+        for cid, n in d["counts"].items():
+            out["cities"].setdefault(cid, {})[field] = n
+        for code, n in d.get("province_counts", {}).items():
+            out["provinces"].setdefault(code, {})[field] = n
+        out["nation"][field] = d.get("nation_total")
+    return out
 
 
 def _is_num(v) -> bool:
@@ -78,6 +108,9 @@ def basis_value(basis, stats: dict | None, ind: dict | None):
         emp = (ind or {}).get("emp") or {}
         vals = [emp.get(k) for k in what]
         return sum(vals) if vals and all(_is_num(v) for v in vals) else None
+    if unit == "count":
+        v = (ind or {}).get(what)
+        return v if _is_num(v) else None
     src = ind if what == "rd_expenditure" else stats
     v = (src or {}).get(what)
     return v if _is_num(v) else None
@@ -135,6 +168,10 @@ def yield_defs(stats: dict, ind: dict, banner_ids: list[str], bases: dict | None
         elif basis is None:
             desc = (f"{META[key]['label']}暂缺（全部置空，非 0）：按规则，每项产出须对所有城市使用同一口径，且该口径须覆盖至少 "
                     f"{BASIS_SHARE:.0%} 的城市；{tried}。")
+        elif basis[0] == "count":
+            desc = (f"{META[key]['label']} = {BASIS_TEXT[(key, 'count')]}（{COUNT_SOURCE_TEXT[basis[1]]}）。"
+                    f"有数据的城市 {_pct(have[basis_name(basis)], n)}；名单上没有的城市记 0，港澳台不在名单内，置空。"
+                    + (f"未采用：{tried}。" if tried else ""))
         elif basis[0] == "persons":
             desc = (f"{META[key]['label']} = {BASIS_TEXT[(key, 'persons')]}（{emp_label}，{ind_year} 年，各省统计年鉴分市分行业表）。"
                     f"有数据的城市 {_pct(have[basis_name(basis)], n)}。")

@@ -39,9 +39,9 @@ from ..core.geo import MapProjection
 from ..core.hexgrid import HexGrid
 from ..core.store import load_interim, load_interim_payload, write_web
 from . import growth
-from .yields import YIELD_KEYS, choose_bases, coverage, yield_defs, yields_of
+from .yields import YIELD_KEYS, choose_bases, coverage, with_counts, yield_defs, yields_of
 
-REQUIRES = ["_world", "cn_boundaries", "cn_stats_city", "cn_city_industry"]
+REQUIRES = ["_world", "cn_boundaries", "cn_stats_city", "cn_city_industry", "cn_universities", "cn_museums"]
 PRODUCES = ["cities.json", "nation.json"]
 
 SANSHA = "460300"  # 三沙市: no land hex, no banner (CN_PLAN §3.1)
@@ -250,7 +250,7 @@ def build() -> None:
     stats_payload = load_interim_payload("cn_stats_city")
     stats = stats_payload["data"]
     ind_payload = load_interim_payload("cn_city_industry")
-    ind = ind_payload["data"]
+    ind = with_counts(ind_payload["data"])  # lunar branch: universities and museums as count bases
     proj = MapProjection(**world["projection"])
     grid = HexGrid(**world["grid"])
     owner = world["owner"]
