@@ -402,7 +402,10 @@ def check(web_dir: Path) -> list[tuple[str, str]]:
     if caps != want:
         out.append(("FAIL", f"cities.json: province capitals {caps[:6]}… differ from the table ({len(want)})"))
     zeros = [(r.get("id"), k) for r in rows for k in ("population", "gdp", "pop_census_2020") if r.get(k) == 0]
-    zeros += [(r.get("id"), k) for r in rows for k, v in (r.get("yields") or {}).items() if v == 0]
+    # lunar branch: a count basis (universities, museums) records a real 0 where the national list has none.
+    nat_doc = json.loads(np_.read_text()) if np_.exists() else {}
+    counted = {y.get("key") for y in nat_doc.get("yields") or [] if y.get("unit") == "count"}
+    zeros += [(r.get("id"), k) for r in rows for k, v in (r.get("yields") or {}).items() if v == 0 and k not in counted]
     if zeros:
         out.append(("WARN", f"cities.json zero values (stand-ins for unknown?): {zeros[:8]}"))
     for cid in ("810000", "820000", *(f"7101{i}0" for i in range(6))):

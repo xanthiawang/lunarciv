@@ -56,7 +56,8 @@ ECON_NUMBERS = ["population", "pop_census_2020", "employed", "gdp"]
 # US-only fields (median_income, unemployment, …) are omitted, not null (CN_PLAN §3.3).
 ECON_KEYS = ["population", "population_year", "pop_census_2020", "employed", "yields", "jobs", "gdp", "gdp_year",
              "currency", "growth", "growth_years"]
-YIELD_UNITS = ("persons", "cny")
+YIELD_UNITS = ("persons", "cny", "count")  # lunar branch: count bases (universities, museums)
+COUNT_YIELDS: set = set()  # yields on a count basis (nation.json unit "count"); filled by the check run
 GROWTH_MAX = 0.25  # the pipeline nulls |growth| above this
 CITY_RANK_BASE = ["population", "gdp", "gdp_per_capita", "growth"]
 CITY_ID = re.compile(r"^\d{6}$")  # prefecture adcode (or the project-assigned Taiwan city ids 7101xx)
@@ -746,6 +747,7 @@ def quality_null_yields(r: Report, name: str, rows: list) -> None:
             elif v == 0:
                 zeros[k] += 1
     r.note(f"{name} null yields: {dict(nulls) or 'none'}")
+    zeros = Counter({k: v for k, v in zeros.items() if k not in COUNT_YIELDS})  # lunar branch: a count of 0 is real
     if zeros:
         r.warn(f"{name} yields exactly 0 (a stand-in for unknown?): {dict(zeros)}")
 
@@ -890,6 +892,8 @@ def run(web_dir: Path = WEB_DATA, interim_dir: Path = INTERIM, quiet: bool = Fal
     ctx = check_world(r, docs["world.json"]) if docs["world.json"] is not None else None
     source_ids = check_sources(r, docs["sources.json"]) if docs["sources.json"] is not None else None
     yield_keys = check_nation(r, docs["nation.json"]) if docs["nation.json"] is not None else YIELD_KEYS
+    COUNT_YIELDS.clear()
+    COUNT_YIELDS.update(y.get("key") for y in (docs["nation.json"] or {}).get("yields") or [] if y.get("unit") == "count")
     city_ids = None
     if docs["cities.json"] is not None:
         check_cities(r, docs["cities.json"], ctx, yield_keys)

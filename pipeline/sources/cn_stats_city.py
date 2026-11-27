@@ -422,9 +422,14 @@ class CnStatsCity(Source):
                          skip_errors=True)
 
     def fetch(self, force: bool = False) -> None:
-        for url, rel in ((NBS_C7_2, "nbs/c7_2.html"), (NBS_C7_3, "nbs/c7_3.html"), (NBS_GB2023, "nbs/gb2023.html"),
-                         (HK_GDP, "hk/310-31001.json"), (HK_POP, "hk/110-01001.json")):
+        for url, rel in ((NBS_C7_2, "nbs/c7_2.html"), (NBS_C7_3, "nbs/c7_3.html"), (NBS_GB2023, "nbs/gb2023.html")):
             self.download(url, rel, force=force)
+        # lunar branch: the Hong Kong statistics site refuses some networks (TLS reset); without it 香港 stays null.
+        for url, rel in ((HK_GDP, "hk/310-31001.json"), (HK_POP, "hk/110-01001.json")):
+            try:
+                self.download(url, rel, force=force)
+            except (OSError, fetch.OfflineError) as e:
+                print(f"      ! {rel} not downloaded ({e}); 香港 GDP/population will be null")
         for title in [WIKI_CITY_POP, WIKI_PERCAP, *WIKI_PROV_POP, *WIKI_PROV_GDP]:
             self._wiki(title, force)
         for prov, _title, tables in YEARBOOKS:
@@ -437,7 +442,11 @@ class CnStatsCity(Source):
         # HKMA daily rates, newest first: page back until the target year is fully covered.
         offset = 0
         while offset < 10000:
-            p = self.download(HKMA_DAILY + str(offset), f"hkma/daily_{offset}.json", force=force)
+            try:
+                p = self.download(HKMA_DAILY + str(offset), f"hkma/daily_{offset}.json", force=force)
+            except (OSError, fetch.OfflineError) as e:
+                print(f"      ! HKMA rates not downloaded ({e}); 香港 GDP in 元 will be null")
+                break
             recs = json.loads(p.read_text())["result"]["records"]
             if not recs or recs[-1]["end_of_day"] < f"{YEAR}-01-01":
                 break
