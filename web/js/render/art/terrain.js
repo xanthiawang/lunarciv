@@ -145,7 +145,11 @@ function visibleBounds(ctx) {
 const TEX_SIZE = 200; // css px per pattern tile
 const TEX_ALPHA = { far: 0.55, mid: 0.8, near: 1, close: 1 };
 
+// lunar branch: the Moon map (world.json body "moon") has no snow, plants, mesas or basins; regolith reads as rock.
+const isMoon = (w) => w.raw?.body === "moon";
+
 function texFamily(w, i) {
+  if (isMoon(w)) return "rock";
   const cv = w.cover[i], rel = w.relief[i];
   if (cv === COVER.ICE) return "snow";
   if (rel >= 2) return rel === 3 || w.raw.elev[i] > 2600 ? "snowrock" : "rock";
@@ -416,6 +420,7 @@ const inBox = (ll, lon0, lat0, lon1, lat1) => ll && ll[0] >= lon0 && ll[0] <= lo
 
 /** 黄土高原 (the Loess Plateau, 陕北 · 陇东 · 晋西 · 宁南): tablelands cut by gullies, drawn as mesas and buttes. */
 function onPlateau(w, i) {
+  if (isMoon(w)) return false;
   const e = w.raw.elev[i];
   if (e < 800 || e > 2300) return false; // the tablelands, not the Liupan / Lüliang crests or the valleys
   const ll = lonLat(w, i);
@@ -685,8 +690,9 @@ function planCell(env, i) {
   // Snow from absolute height: the highest sample in the hex (world.json elev_max) catches ranges like the Sierra
   // Nevada whose mean is held down by their valleys. Arid ranges stay bare below ~3200 m.
   const emax = w.raw.elev_max ? w.raw.elev_max[i] : elev;
-  const snowy = cv === COVER.ICE || rel === 3 || (desert ? elev > 3000 || emax > 3200 : elev > 2400 || emax > 3000);
-  const alpine = rel === 3 || (rel === 2 && emax > 3500); // the tallest summits get the big snow-capped peak
+  const moon = isMoon(w);
+  const snowy = !moon && (cv === COVER.ICE || rel === 3 || (desert ? elev > 3000 || emax > 3200 : elev > 2400 || emax > 3000));
+  const alpine = !moon && (rel === 3 || (rel === 2 && emax > 3500)); // the tallest summits get the big snow-capped peak
   const near = atLeast(lod, "near"), mid = atLeast(lod, "mid"), close = lod === "close";
   const c = { w, i, h, vary, up, rel, cv, elev, alpine, isForest, forestPct, desert, snowy, near, lod, city, bridges: env.bridges };
 
@@ -767,11 +773,11 @@ function planCell(env, i) {
       } else if (near) onTops(1, 132, (px, py, z) => up("suburbBuild", "small", vary(130, 8), px, py + 0.1, 0.7, z));
       break;
     case COVER.ICE:
-      if (!onHill) flat("ice", "", vary(140, 6));
+      if (!onHill && !moon) flat("ice", "", vary(140, 6)); // on the Moon a shadowed cell is told by its colour alone
       break;
     case COVER.BARREN:
       if (!onHill) {
-        flat("cracks", "", vary(150, 6));
+        if (!moon) flat("cracks", "", vary(150, 6));
         spots(near ? (close ? 4 : 3) : 1, 160).forEach(([px, py], k) => up("rocks", "", vary(170 + k, 6), px, py, 0.9 + h(180 + k) * 0.3));
       } else onTops(near ? 2 : 1, 160, (px, py, z, k) => up("rocks", "", vary(170 + k, 6), px, py, 0.8 + h(180 + k) * 0.3, z));
       break;
@@ -864,7 +870,7 @@ function planMountains(c) {
     const kind = snowy ? "conifsnow" : cv === COVER.DECIDUOUS ? "mixed" : "conif";
     for (let k = 0, n = 1 + (h(44) < 0.5); k < n; k++) up("clump", kind, vary(45 + k, 8), ...foot(k), 0.5 + h(47 + k) * 0.15);
   } else if (desert) {
-    up("sage", "", vary(45, 6), ...foot(0), 0.9);
+    if (!isMoon(w)) up("sage", "", vary(45, 6), ...foot(0), 0.9);
     if (h(46) < 0.6) up("rocks", "", vary(47, 6), ...foot(1), 0.85);
   }
 }

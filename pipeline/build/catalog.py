@@ -44,6 +44,9 @@ def build() -> None:
         if payload is None and s.id not in users:
             skipped.append(s.id)
             continue
+        if s.id in users and set(users[s.id]) <= {"moon"}:
+            skipped.append(s.id)  # read only by the moon map: cited in moon/sources.json instead
+            continue
         payload = payload or {}
         manifest = read_manifest(s.id)
         used = payload.get("files")  # raw files the latest process() said it used, else cite them all

@@ -146,12 +146,18 @@ function landRGB(w, i) {
     }
     if (tot > 0) c = mix(c, [r / tot, g / tot, b / tot], 0.3);
   }
+  const rel = w.relief[i];
+  if (w.raw.body === "moon") {
+    // lunar branch: grey regolith, a little lighter on high ground and darker in deep basins; rough cells darker.
+    const t = Math.max(0, Math.min(1, (elev[i] + 5000) / 10000));
+    c = shade(c, (t - 0.5) * 0.35);
+    return rel >= 2 ? shade(c, rel === 3 ? -0.1 : -0.05) : c;
+  }
   if (cv > 0) {
     // Subtle elevation tint: high country goes dustier and paler.
     const t = Math.max(0, Math.min(1, (elev[i] - 300) / 2800));
     c = mix(c, [176, 160, 128], t * 0.28);
   }
-  const rel = w.relief[i];
   if (rel >= 2) c = mix(c, rel === 3 ? [200, 204, 208] : [128, 116, 102], rel === 3 ? 0.45 : 0.32);
   else if (rel === 1) c = shade(c, -0.05);
   return c;

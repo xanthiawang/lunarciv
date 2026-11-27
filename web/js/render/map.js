@@ -112,7 +112,7 @@ export function drawStatic(ctx, vp, w, opts) {
     tMark = t;
   };
   ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.fillStyle = OCEAN_BG;
+  ctx.fillStyle = w.raw?.body === "moon" ? "#07080c" : OCEAN_BG;
   ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
   worldT();
 
@@ -207,7 +207,7 @@ export function drawStatic(ctx, vp, w, opts) {
 
   // 7. Sea mist around the edges of the known world.
   upTo(Z.FOG);
-  if (opts.edgeFog !== false) drawEdgeFog(ctx, vp, W, H);
+  if (opts.edgeFog !== false) drawEdgeFog(ctx, vp, W, H, w.raw?.body === "moon");
   lap("fog");
 
   // 8. Screen-space bits: resources, then the big state names.
@@ -293,12 +293,13 @@ export function warmSprites(ctx, vp, w, opts = {}) {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
 }
 
-function drawEdgeFog(ctx, vp, W, H) {
+function drawEdgeFog(ctx, vp, W, H, moon = false) {
   const band = 260;
   const v = vp;
   if (v.x0 > band && v.y0 > band && v.x1 < W - band && v.y1 < H - band) return;
   // Beyond the map: misty deep ocean (not grey), so tall/portrait screens read as open sea.
-  const fog = (a) => `rgba(24,48,74,${a})`;
+  // lunar branch: on the Moon map the space beyond the frame is near-black.
+  const fog = (a) => (moon ? `rgba(7,8,12,${a})` : `rgba(24,48,74,${a})`);
   // Outside the rectangle: solid sea mist.
   ctx.fillStyle = fog(0.92);
   const big = 1e5;

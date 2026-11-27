@@ -160,8 +160,22 @@ def cmd_list():
 
 
 def cmd_serve(port=8765):
-    handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(WEB))
-    with http.server.ThreadingHTTPServer(("127.0.0.1", port), handler) as srv:
+    class NoCache(http.server.SimpleHTTPRequestHandler):
+        # Local development: always revalidate, so an edited module is never served stale from the browser cache.
+        # HTTP/1.1 keeps connections alive: closing one per response made some of ~50 parallel module loads reset.
+        protocol_version = "HTTP/1.1"
+
+        def end_headers(self):
+            self.send_header("Cache-Control", "no-cache")
+            super().end_headers()
+
+    class Server(http.server.ThreadingHTTPServer):
+        # The browser opens dozens of module requests at once; the default backlog of 5 makes some of them reset.
+        request_queue_size = 128
+        daemon_threads = True
+
+    handler = functools.partial(NoCache, directory=str(WEB))
+    with Server(("127.0.0.1", port), handler) as srv:
         print(f"serving web/ at http://127.0.0.1:{port}")
         srv.serve_forever()
 

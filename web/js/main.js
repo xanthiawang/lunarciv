@@ -24,10 +24,15 @@ import { chinaMapLayers, insetBox } from "./render/china.js";
 
 const { drawStatic, drawOverlay, OCEAN_BG } = mapRender;
 
+// lunar branch: ?world=moon loads the lunar south-polar map from data/moon/ (pipeline/build/moon.py).
+export const WORLD = new URLSearchParams(location.search).get("world") === "moon" ? "moon" : "earth";
+const DATA_DIR = WORLD === "moon" ? "data/moon" : "data";
+const SPACE_BG = "#07080c";
+
 async function loadJSON(name, optional = false) {
   try {
-    const r = await fetch(`data/${name}.json`);
-    if (!r.ok) throw new Error(`data/${name}.json: HTTP ${r.status}`);
+    const r = await fetch(`${DATA_DIR}/${name}.json`);
+    if (!r.ok) throw new Error(`${DATA_DIR}/${name}.json: HTTP ${r.status}`);
     return await r.json();
   } catch (err) {
     if (optional) return null;
@@ -60,6 +65,16 @@ async function main() {
   ]);
   const lensFile = lenses && Array.isArray(lenses.lenses) ? lenses : { vintage: "", groups: [], lenses: [] };
   const w = prepareWorld(world, cities, { resources });
+  if (WORLD === "moon") {
+    document.title = "月面共建 · 用真实数据绘制的月球南极";
+    document.body.style.background = SPACE_BG;
+    const brand = document.querySelector(".brand");
+    if (brand) {
+      brand.title = "月球南纬 40° 以南";
+      brand.querySelector(".brand-text").textContent = "月面共建";
+      brand.querySelector(".brand-emblem").textContent = "☾";
+    }
+  }
   // Money is yuan (nation.json currency "CNY"); the US test data (no currency, gold in "usd") keeps dollars.
   setCurrency(nation.currency || ((nation.yields || []).some((y) => y.unit === "usd") ? "USD" : "CNY"));
   const state = {
@@ -233,7 +248,7 @@ async function main() {
     const vp = cache.vp;
     const k = cam.scale / vp.s;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.fillStyle = OCEAN_BG;
+    ctx.fillStyle = WORLD === "moon" ? SPACE_BG : OCEAN_BG;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.imageSmoothingEnabled = true;
@@ -751,7 +766,7 @@ async function main() {
     snap.y = inside(cy - 14 / snap.scale, fh, world.height); // nudged up: banners stand above their cities
     const shot = { ...state, hoverCell: -1 };
     const c = target.getContext("2d");
-    c.fillStyle = OCEAN_BG;
+    c.fillStyle = WORLD === "moon" ? SPACE_BG : OCEAN_BG;
     c.fillRect(0, 0, W, H);
     // Map first, then a vignette that sinks any off-world fog at the frame edges into deep water, then banners.
     const s = snap.scale;
