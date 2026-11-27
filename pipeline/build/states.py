@@ -33,9 +33,10 @@ from ..core.hexgrid import HexGrid
 from ..core.paths import WEB_DATA
 from ..core.store import load_interim, write_web
 from . import growth
+from .fill import fill_from_chinaciv
 from .yields import CNY_FIELD, YIELD_KEYS, basis_value, choose_bases, with_counts
 
-REQUIRES = ["_world", "cn_boundaries", "cn_stats_city", "cn_city_industry", "cn_universities", "cn_museums", "nation.json", "resources.json"]
+REQUIRES = ["_world", "cn_boundaries", "cn_stats_city", "cn_city_industry", "cn_universities", "cn_museums", "chinaciv_build", "nation.json", "resources.json"]
 PRODUCES = ["states.json"]
 
 MIN_LABEL_KM, MAX_LABEL_KM = 14.0, 110.0  # suggested font height range, map km
@@ -246,7 +247,9 @@ def economy(stats: dict | None, ind: dict | None, bases: dict, year: int) -> dic
 def build() -> None:
     world = load_interim("_world")
     bounds = load_interim("cn_boundaries")
-    stats = load_interim("cn_stats_city")
+    stats, filled = fill_from_chinaciv(load_interim("cn_stats_city"))  # lunar branch
+    if filled:
+        print(f"    filled from chinaciv_build: {filled}")
     ind = with_counts(load_interim("cn_city_industry"))  # lunar branch: count bases
     grid = HexGrid(**world["grid"])
     owner = world["owner"]

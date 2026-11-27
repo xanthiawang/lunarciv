@@ -36,6 +36,10 @@ def _users() -> dict[str, list[str]]:
 def build() -> None:
     users = _users()
     out, skipped = [], []
+    try:
+        shipped = load_interim_payload("chinaciv_build")["data"].get("sources", {})
+    except FileNotFoundError:
+        shipped = {}
     for s in SOURCES:
         try:
             payload = load_interim_payload(s.id)
@@ -46,6 +50,11 @@ def build() -> None:
             continue
         if s.id in users and set(users[s.id]) <= {"moon"}:
             skipped.append(s.id)  # read only by the moon map: cited in moon/sources.json instead
+            continue
+        if payload is None and s.id in shipped:
+            # lunar branch: not processed on this machine yet, so the map still shows chinaciv's build of it
+            out.append({**shipped[s.id], "used_by": sorted(users.get(s.id, [])),
+                        "note": "本机重新下载尚未完成，地图上的这一层仍是 chinaciv 已发布构建的结果；本条为 chinaciv 的下载记录。"})
             continue
         payload = payload or {}
         manifest = read_manifest(s.id)

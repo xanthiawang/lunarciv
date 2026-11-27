@@ -39,9 +39,10 @@ from ..core.geo import MapProjection
 from ..core.hexgrid import HexGrid
 from ..core.store import load_interim, load_interim_payload, write_web
 from . import growth
+from .fill import fill_from_chinaciv
 from .yields import YIELD_KEYS, choose_bases, coverage, with_counts, yield_defs, yields_of
 
-REQUIRES = ["_world", "cn_boundaries", "cn_stats_city", "cn_city_industry", "cn_universities", "cn_museums"]
+REQUIRES = ["_world", "cn_boundaries", "cn_stats_city", "cn_city_industry", "cn_universities", "cn_museums", "chinaciv_build"]
 PRODUCES = ["cities.json", "nation.json"]
 
 SANSHA = "460300"  # 三沙市: no land hex, no banner (CN_PLAN §3.1)
@@ -248,7 +249,9 @@ def build() -> None:
     world = load_interim("_world")
     bounds = load_interim("cn_boundaries")
     stats_payload = load_interim_payload("cn_stats_city")
-    stats = stats_payload["data"]
+    stats, filled = fill_from_chinaciv(stats_payload["data"])  # lunar branch: gaps this machine could not download
+    if filled:
+        print(f"    filled from chinaciv_build: {filled}")
     ind_payload = load_interim_payload("cn_city_industry")
     ind = with_counts(ind_payload["data"])  # lunar branch: universities and museums as count bases
     proj = MapProjection(**world["projection"])
