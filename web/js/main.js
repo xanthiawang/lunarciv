@@ -55,8 +55,8 @@ const isMobile = () => matchMedia("(max-width: 700px)").matches;
 async function main() {
   const [world, cities, nation, lenses, sources, resources, statesData] = await Promise.all([
     loadJSON("world"), loadJSON("cities"), loadJSON("nation"),
-    // Phase 1 publishes no lenses.json (county-level lenses are out of scope), so it is not requested at all.
-    Promise.resolve(null), loadJSON("sources", true), loadJSON("resources", true), loadJSON("states", true),
+    // lunar branch: lenses.json carries the 灾害 group (quakes, typhoons); optional, so a missing file keeps the dock hidden.
+    loadJSON("lenses", true), loadJSON("sources", true), loadJSON("resources", true), loadJSON("states", true),
   ]);
   const lensFile = lenses && Array.isArray(lenses.lenses) ? lenses : { vintage: "", groups: [], lenses: [] };
   const w = prepareWorld(world, cities, { resources });

@@ -55,7 +55,7 @@ export function lensValueAt(lens, t) {
 
 const TERRAIN = { id: null, icon: "terrain", emoji: "🗺️", name: "地形" };
 const RECENT_KEY = "chinaciv.recentLenses";
-const DEFAULT_RECENT = ["density", "elevation", "forest"];
+const DEFAULT_RECENT = ["quakes", "typhoons"];
 const BINS = 40;
 const HOVER_HALF = 0.08; // half-width of the hover band, in ramp units
 const QUANT = 80; // band edges snap to 1/80 of the ramp so tiny mouse moves don't re-render the map
