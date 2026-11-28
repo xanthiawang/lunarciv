@@ -9,6 +9,7 @@ Interim `cn_transport_air` (docs/CN_PLAN.md §4.7). Three downloads:
   only as "城市/机场" (e.g. "上海/浦东"); the name is matched to a Wikidata item whose Chinese label contains the
   airport part (and, when several do, also the city part). `ICAO_OVERRIDES` pins the few the labels miss.
 * OurAirports `airports.csv` (public domain): coordinates and IATA by ICAO. Wikidata P625/P238 are the fallback.
+  When a code names two OurAirports rows (a replaced airport), the row nearest the name-matched Wikidata item wins.
 
 Decisions (the plan leaves these open):
 
@@ -30,6 +31,7 @@ from __future__ import annotations
 
 import csv
 import json
+import math
 import re
 import urllib.parse
 from pathlib import Path
@@ -123,14 +125,38 @@ def load_wikidata(path: Path) -> list[dict]:
             icao = (r.get("icao") or "").strip().upper()
             if not icao or icao.startswith(FOREIGN_ICAO):
                 continue
-            it = items.setdefault(icao, {"icao": icao, "iata": None, "coord": None, "labels": set(), "qid": None})
-            it["qid"] = it["qid"] or r["a"].rsplit("/", 1)[-1]
+            it = items.setdefault(icao, {"icao": icao, "iata": None, "coord": None, "labels": set(), "qid": None,
+                                         "items": {}})
+            qid = r["a"].rsplit("/", 1)[-1]
+            it["qid"] = it["qid"] or qid
             it["iata"] = it["iata"] or (r.get("iata") or "").strip() or None
             m = re.match(r"Point\(([-\d.]+) ([-\d.]+)\)", r.get("coord") or "")
-            if m and not it["coord"]:
-                it["coord"] = (float(m.group(1)), float(m.group(2)))
-            it["labels"].update(_norm_label(x) for x in (r.get("labels") or "").split("|") if x)
+            coord = (float(m.group(1)), float(m.group(2))) if m else None
+            if coord and not it["coord"]:
+                it["coord"] = coord
+            labels = {_norm_label(x) for x in (r.get("labels") or "").split("|") if x}
+            it["labels"].update(labels)
+            # Each Wikidata item keeps its own coordinate: an ICAO code moves to the new airport when a city
+            # replaces its old one (呼和浩特 白塔 → 盛乐, both ZBHH), and the 公报 year may still be the old one.
+            sub = it["items"].setdefault(qid, {"qid": qid, "coord": None, "labels": set()})
+            sub["coord"] = sub["coord"] or coord
+            sub["labels"].update(labels)
     return list(items.values())
+
+
+def pick_item(name: str, w: dict) -> dict | None:
+    """The Wikidata item, among those sharing the matched ICAO code, whose label names the 公报 airport."""
+    city, _, ap = name.partition("/")
+    ap = ap or city
+    subs = [x for x in w["items"].values() if any(ap in lab for lab in x["labels"])]
+    return subs[0] if len(subs) == 1 else None
+
+
+def km_apart(a: tuple, b: tuple) -> float:
+    """Approximate ground distance between two (lon, lat) points, km (equirectangular, fine below ~100 km)."""
+    dx = (a[0] - b[0]) * 111.32 * math.cos(math.radians((a[1] + b[1]) / 2))
+    return math.hypot(dx, (a[1] - b[1]) * 110.57)
+
 
 
 def match_icao(name: str, wd: list[dict]) -> str | None:
@@ -150,17 +176,30 @@ def match_icao(name: str, wd: list[dict]) -> str | None:
     return cand[0]["icao"] if len(cand) == 1 else None
 
 
-def load_ourairports(path: Path) -> dict[str, dict]:
-    by_icao = {}
+def load_ourairports(path: Path) -> dict[str, list[dict]]:
+    """ICAO → every OurAirports row that carries it (icao_code, gps_code or ident). A city that replaces its airport
+    passes the code to the new one, and OurAirports keeps the closed one under its old ident (ZBHH: 盛乐 and the
+    closed 白塔), so a code can name two rows."""
+    by_icao: dict[str, list[dict]] = {}
     with open(path, newline="", encoding="utf-8") as f:
         for r in csv.DictReader(f):
             if r["iso_country"] not in {"CN", "HK", "MO", "TW"}:
                 continue
             for code in (r.get("icao_code"), r.get("gps_code"), r.get("ident")):
                 code = (code or "").strip().upper()
-                if re.fullmatch(r"[A-Z]{4}", code) and code not in by_icao:
-                    by_icao[code] = r
+                rows = by_icao.setdefault(code, []) if re.fullmatch(r"[A-Z]{4}", code) else None
+                if rows is not None and r not in rows:
+                    rows.append(r)
     return by_icao
+
+
+def oa_row(rows: list[dict], sub: dict | None) -> dict | None:
+    """The OurAirports row for a 公报 airport: the only one, or, when the code names several, the one nearest the
+    Wikidata item matched by the 公报 name (the airport that had the traffic)."""
+    rows = [r for r in rows or [] if r.get("latitude_deg")]
+    if len(rows) > 1 and sub and sub["coord"]:
+        return min(rows, key=lambda r: km_apart((float(r["longitude_deg"]), float(r["latitude_deg"])), sub["coord"]))
+    return rows[0] if rows else None
 
 
 # --- administrative lookup (shared with cn_transport_ports) --------------------------------------------------
@@ -272,11 +311,18 @@ class CnTransportAir(Source):
         airports, unmatched = [], []
         for r in rows:
             icao = match_icao(r["name"], wd)
-            w, o = wd_by_icao.get(icao), oa.get(icao)
+            w = wd_by_icao.get(icao)
+            sub = pick_item(r["name"], w) if w else None
+            o = oa_row(oa.get(icao), sub)
+            if o and len(oa.get(icao) or []) > 1:
+                print(f"    {r['name']}: {icao} names {len(oa[icao])} OurAirports rows; took {o['name']} "
+                      f"({o['type']}), the nearest to Wikidata {sub['qid'] if sub else '?'}")
             lon = lat = None
             coord_src = None
-            if o and o.get("latitude_deg"):
+            if o:
                 lon, lat, coord_src = float(o["longitude_deg"]), float(o["latitude_deg"]), "ourairports"
+            elif sub and sub["coord"]:
+                (lon, lat), coord_src = sub["coord"], "wikidata"
             elif w and w["coord"]:
                 (lon, lat), coord_src = w["coord"], "wikidata"
             if icao is None or lon is None:
@@ -287,7 +333,7 @@ class CnTransportAir(Source):
                 "name": r["name"],
                 "iata": iata or None,
                 "icao": icao,
-                "wikidata": (w or {}).get("qid"),
+                "wikidata": (sub or w or {}).get("qid"),
                 "city": r["name"].partition("/")[0],
                 "passengers": r["passengers"],
                 "passengers_prev": r["passengers_prev"],
