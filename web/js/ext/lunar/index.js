@@ -163,7 +163,7 @@ export async function install(app) {
   }, (err) => console.warn("moon geolines failed to load", err));
 
   // Moon: named features other than craters (mountains, valleys, landing stations …): a dot and the name.
-  const TYPE_MARK = { 山: "▲", 谷: "〰", 着陆站: "◆", 海: "●", 湖: "●", 月溪: "〰", 峭壁: "╱", 皱脊: "〰", 海角: "▲", 平原: "●", 坑链: "∘" };
+  const TYPE_MARK = { 山: "▲", 谷: "〰", 着陆站: "◆", 海: "●", 湖: "●", 月溪: "〰", 峭壁: "╱", 皱脊: "〰", 海角: "▲", 平原: "●", 坑链: "∘", 沼: "●", 湾: "●" };
   const feats = (app.w.raw.labels || []).filter((l) => l.kind === "feature" && Number.isFinite(l.x));
   if (feats.length) {
     app.registerStaticLayer({

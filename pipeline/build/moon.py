@@ -56,7 +56,11 @@ LABEL_MIN_DIAMETER_KM = 70.0  # craters this big are "major": ring drawn from th
 # Named features other than craters, labelled by name and type.
 FEATURE_TYPES = {"Mons, montes": "山", "Vallis, valles": "谷", "Statio": "着陆站", "Mare, maria": "海",
                  "Lacus, lacūs": "湖", "Rima, rimae": "月溪", "Rupes, rupēs": "峭壁", "Dorsum, dorsa": "皱脊",
-                 "Promontorium, promontoria": "海角", "Planitia, planitiae": "平原", "Catena, catenae": "坑链"}
+                 "Promontorium, promontoria": "海角", "Planitia, planitiae": "平原", "Catena, catenae": "坑链",
+                 "Palus, paludes": "沼", "Sinus, sinūs": "湾"}
+# Left out on purpose: "Astronaut-named features", small craters and rocks around the Apollo sites named by the crews;
+# 34 of them sit within a few km of each other, so their names would only pile up.
+SKIP_TYPES = {"Astronaut-named features"}
 # Geologic linear features (moon_geology lines): Chinese name and stroke colour.
 LINE_KINDS = {"rim": ("坑缘", "#f4ead0"), "buried": ("埋藏坑缘", "#cbbf9f"), "ridge": ("皱脊", "#e0b36a"),
               "graben": ("地堑", "#d9785a"), "catena": ("坑链", "#a8c8e8"), "ring": ("盆地环", "#f2d64b"),
@@ -327,7 +331,7 @@ def build() -> None:
         elif f["type"] in FEATURE_TYPES:
             labels.append({"name": f["name"], "x": round(x, 1), "y": round(y, 1), "kind": "feature",
                            "type": FEATURE_TYPES[f["type"]], "diameter_km": d or None, "origin": f.get("origin") or ""})
-        else:
+        elif f["type"] not in SKIP_TYPES:
             skipped_types[f["type"]] = skipped_types.get(f["type"], 0) + 1
     if skipped_types:
         print(f"    ! name types without a label rule, left out: {skipped_types}")
@@ -396,10 +400,13 @@ def build() -> None:
         what = "着陆" if s["kind"] == "lander" else "撞击月面"
         wonders.append({"id": s["id"], "name": s["name"], "short": s["name"].replace("着陆点", ""), "kind": "landmark",
                         "rule": "lander", "rank": rank["lander"], "metrics": {"year": s["year"]},
-                        "desc": f"{s['country']}，{s['year']} 年{what}，{abs(s['lat']):.2f}°S、{s['lon']:.2f}°。{iau}坐标出处：{s['url']}",
+                        "desc": f"{s['country']}，{s['year']} 年{what}，南纬 {abs(s['lat']):.2f}°、"
+                        f"{'东' if s['lon'] >= 0 else '西'}经 {abs(s['lon']):.2f}°。{iau}"
+                        + ("这个位置是发布时的估算值，没有在 LRO 图像里确认。" if s.get("approx") else "")
+                        + f"坐标出处：{s['url']}",
                         "x": round(x, 1), "y": round(y, 1), "cell": grid.cell_at(x, y), "cells": None,
                         "county": None, "cbsa": None, "state": STATES[0 if abs(s["lon"]) <= 90 else 1]["fips"],
-                        "curated": True, "geo": "publication", "approx": False})
+                        "curated": True, "geo": "publication", "approx": bool(s.get("approx"))})
     merged: dict[str, list[str]] = {}
     for a in sites["artemis"]:
         merged.setdefault(a["proxy"], []).append(a["name"])
