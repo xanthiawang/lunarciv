@@ -20,7 +20,7 @@ export function createHints(app) {
   const lens = (id) => (app.data.lenses?.lenses || []).find((l) => l.id === id) || null;
   const elev = lens("elevation"), psr = lens("psr");
   const geo = lens("geology"), feo = lens("feo"), thor = lens("thorium"), grav = lens("gravity");
-  const sun = lens("sunlight"), temp = lens("temperature"), ice = lens("ice");
+  const sun = lens("sunlight"), temp = lens("temperature"), ice = lens("ice"), earthL = lens("earth");
   const feoMed = feo ? median(feo.values) : null;
   const inside = raw.owner.map((o, i) => (o >= 0 ? i : -1)).filter((i) => i >= 0);
   const meanElev = inside.reduce((a, i) => a + raw.elev[i], 0) / inside.length;
@@ -58,14 +58,20 @@ export function createHints(app) {
       const d = Math.hypot(n.x - x, n.y - y);
       if (d < 400) out.push(`${n.name}就在 ${fmt(d)} 公里外。`);
     }
-    // Earth's height in the sky: 90° minus the angle from the sub-Earth point (0°, 0°), ignoring terrain; libration
-    // moves it by about 7° either way.
+    // Earth: LOLA's terrain-aware visibility where the map has it (south of 65°S); elsewhere the geometric height in
+    // the sky, 90° minus the angle from the sub-Earth point (0°, 0°), ignoring terrain; libration moves it ±7°.
+    const ev = earthL?.values?.[cell];
     const ll = lonLat(x, y);
-    if (ll) {
+    if (ev != null) {
+      const pct = ev < 0.01 ? "不到 1%" : `${Math.round(ev * 100)}%`;
+      if (ev >= 0.95) out.push(`按 LOLA 的地形模拟，这一格平均 ${pct} 的时间能看到地球，抬头它几乎一直挂在天上。`);
+      else if (ev > 0.05) out.push(`按 LOLA 的地形模拟，这一格平均只有 ${pct} 的时间能看到地球，其余时间被地平线或山挡住，和地球通信要挑时候。`);
+      else out.push(`按 LOLA 的地形模拟，这一格平均${ev < 0.01 ? "" : "只有"} ${pct} 的时间能看到地球。嫦娥四号在月球背面，就是靠鹊桥中继卫星和地球通信的。`);
+    } else if (ll) {
       const th = Math.acos(Math.cos(ll[1] * RAD) * Math.cos(ll[0] * RAD)) / RAD;
       const alt = 90 - th;
       if (alt > 7) out.push(`从这里抬头，地球挂在天上大约 ${Math.round(alt)}° 高，而且几乎不动。`);
-      else if (alt >= -7) out.push("这里的地球贴着地平线，随着月球的天平动时隐时现（不算地形遮挡）。");
+      else if (alt >= -7) out.push("这里的地球贴着地平线，随着月球的天平动时隐时现，这个估算没有算地形遮挡。");
       else out.push("这里看不到地球。嫦娥四号在月球背面，就是靠鹊桥中继卫星和地球通信的。");
     }
     const gp = geo?.values?.[cell], gu = geo?.cell_unit?.[cell];

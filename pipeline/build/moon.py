@@ -18,7 +18,8 @@ Also from the five data layers added 2026-12-02 (sampled at the same lattice, or
   hint names the most common unit.
 * grs: Lunar Prospector FeO (wt%) and Th (ppm), mean over the samples' 2° pixels.
 * grail: GRAIL Bouguer gravity (mGal, degree 180), mean over the samples.
-* illum: LOLA average sunlit fraction, area-weighted, where the hex is covered (south of 65°S).
+* illum: LOLA average sunlit fraction and Earth-visible fraction (terrain included), area-weighted, where the hex is
+  covered (south of 65°S).
 * diviner: Diviner annual maximum temperature (K, area-weighted) and the area where water ice is stable within the
   modelled 2.87 m, where the 80°S square covers the hex.
 
@@ -61,6 +62,7 @@ RAMP_TH = ["#1c2420", "#24413a", "#2f6555", "#3f8b6c", "#6cb487", "#b8e0a8"]
 RAMP_GRAV = ["#2b3a67", "#4f6aa8", "#9fb0cf", "#e9e4d8", "#d99a7a", "#b5533c", "#7a2420"]
 RAMP_SUN = ["#121217", "#2d2a3a", "#5b4a5a", "#9a6f4f", "#d9a441", "#f6e27a"]
 RAMP_TEMP = ["#1b2a5a", "#2f5aa0", "#64a2c8", "#e8dcc0", "#e0955a", "#b8452f"]
+RAMP_EARTH = ["#101218", "#1b2742", "#23466e", "#2f6f9a", "#4f9cc2", "#a8dcef"]
 RAMP_ICE = ["#14161f", "#1d2d48", "#244a75", "#2f73a6", "#5aa8d4", "#bfe6f7"]
 COVER_SHARE = 0.9  # a polar product must cover this share of a hex for the hex to get a value
 # Geologic periods, oldest first: (Chinese name, colour, unit-code prefixes). The unified map's unit codes start with
@@ -270,8 +272,10 @@ def build() -> None:
                     a[k] += v
         return acc
 
-    il = by_area(illum["pts"], lambda p: (p[3], p[3] * p[2], 0.0, 0.0))
-    sun = [round(il[i][1] / il[i][0], 3) if i in il and il[i][0] >= COVER_SHARE * HEX_AREA else None for i in range(n)]
+    il = by_area(illum["pts"], lambda p: (p[3], p[3] * p[2], p[3] * p[4], 0.0))
+    il_ok = {i for i, a in il.items() if a[0] >= COVER_SHARE * HEX_AREA}
+    sun = [round(il[i][1] / il[i][0], 3) if i in il_ok else None for i in range(n)]
+    earth = [round(il[i][2] / il[i][0], 3) if i in il_ok else None for i in range(n)]
     dv = by_area(div["pts"], lambda p: (p[2], p[2] * p[3], p[5], p[7]))
     dv_ok = {i for i, a in dv.items() if a[0] >= COVER_SHARE * HEX_AREA}
     tmax = [round(dv[i][1] / dv[i][0]) if i in dv_ok else None for i in range(n)]
@@ -427,6 +431,12 @@ def build() -> None:
          "只算南纬 65° 以南；北边的格子留空。",
          "note": "南极附近的山脊和坑缘光照时间最长，适合放太阳能板。",
          "values": sun, "domain": [0.0, round(max(v for v in sun if v is not None), 2)]},
+        {"id": "earth", "group": "environment", "name": "地球可见", "emoji": "🌍", "unit": "",
+         "format": "pct", "scale": "linear", "higher_is": "neutral", "ramp": RAMP_EARTH, "source": "moon_illum",
+         "description": "LOLA 地形模拟多年地球位置，每个地点有多大比例的时间能看到地球圆盘的任意一部分，地形遮挡已经算在内，"
+         "按面积求格内平均。只算南纬 65° 以南；北边的格子留空。",
+         "note": "看得到地球才能直接和地面站通信；看不到的地方要靠中继卫星，比如嫦娥四号用的鹊桥。",
+         "values": earth, "domain": [0.0, 1.0]},
         {"id": "temperature", "group": "environment", "name": "年最高温度", "emoji": "🌡️", "unit": "K",
          "format": "int", "scale": "linear", "higher_is": "neutral", "ramp": RAMP_TEMP, "source": "moon_diviner",
          "description": "Diviner 热模型给出的地下 2 厘米处一年里的最高温度，单位开尔文，按面积求格内平均。"
@@ -458,7 +468,7 @@ def build() -> None:
           f"{len(labels)} crater labels, {len(wonders)} wonders")
     cnt = lambda a: sum(1 for i in inside if a[i] is not None)
     print(f"    layers: geology {cnt(geo_period)}, FeO {cnt(feo)}, Th {cnt(thor)}, gravity {cnt(grav)}, "
-          f"sunlight {cnt(sun)}, temperature {cnt(tmax)}, ice {cnt(ice_km2)} of {len(inside)} cells; periods present "
+          f"sunlight {cnt(sun)}, earth {cnt(earth)}, temperature {cnt(tmax)}, ice {cnt(ice_km2)} of {len(inside)} cells; periods present "
           f"{[PERIODS[k][0] for k in present]}")
 
 
