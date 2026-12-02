@@ -6,8 +6,11 @@ from ..core.source import Source, SourceInfo
 # latitude; columns clon, clat, ltim, t3 … t9 (channel brightness temperatures) and tbol (bolometric brightness
 # temperature, K); −9999 marks a bin with no observations.
 # process() reads the nine southern tables and keeps, per tile, from tbol:
-# * day_max: the highest bin of the day;
-# * night_min: the lowest bin between NIGHT_FROM and NIGHT_TO local time (through midnight).
+# * day_max: the middle of the three hottest bins of the day;
+# * night_min: the middle of the three coldest bins between NIGHT_FROM and NIGHT_TO local time (through midnight).
+# The middle of three resists a single noisy bin: with the plain maximum one tile (0.25 S, 67.25 E) read 439 K while
+# the next hottest tile of the hemisphere read 398 K. Near noon and before dawn the temperature changes little from
+# one 15-minute bin to the next, so the middle of three sits within a few kelvin of the true extreme.
 # These are measured surface temperatures, not the subsurface model of moon_diviner.
 BASE = "https://pds-geosciences.wustl.edu/lro/urn-nasa-pds-lro_diviner_derived1/data_derived_gcp/"
 BANDS = [f"{a}s{a - 10:02d}s" for a in range(10, 100, 10)]  # 10s00s … 90s80s
@@ -34,8 +37,8 @@ class MoonDivinerGcp(Source):
         homepage=BASE,
         license="NASA 数据，页面未写专门许可；引用 Williams et al. 2017, Icarus 283, 300–325",
         description="Diviner 2009 年 7 月到 2015 年 4 月全部天底观测，按 0.5° 经纬度方格和每 15 分钟地方时求平均的"
-        "热辐射亮温。地图取南半球九个纬度带，用全波段的辐射亮温，每个方格取一天里最高的一档作为白天最高温度，"
-        "取当地 18 点到次日 6 点之间最低的一档作为夜里最低温度。这是实测的地表温度。",
+        "热辐射亮温。地图取南半球九个纬度带，用全波段的辐射亮温，每个方格取一天里最热的三档的中间一档作为白天最高温度，"
+        "取当地 18 点到次日 6 点之间最冷的三档的中间一档作为夜里最低温度，避开单个异常值。这是实测的地表温度。",
         used_for=["透镜：白天最高地表温度", "透镜：夜里最低地表温度"],
     )
 
@@ -45,8 +48,8 @@ class MoonDivinerGcp(Source):
             self.download(BASE + _tab(b), _tab(b), force=force)
 
     def process(self):
-        day = [None] * (ROWS * COLS)
-        night = [None] * (ROWS * COLS)
+        day = [[] for _ in range(ROWS * COLS)]  # the three hottest bins, kept sorted
+        night = [[] for _ in range(ROWS * COLS)]  # the three coldest night bins
         rows_read = 0
         for b in BANDS:
             with open(self.raw_dir / _tab(b), encoding="ascii") as f:
@@ -67,10 +70,19 @@ class MoonDivinerGcp(Source):
                     if not (0 <= r < ROWS and 0 <= c < COLS):
                         raise RuntimeError(f"moon_diviner_gcp: tile {lon}, {lat} outside the grid")
                     k = r * COLS + c
-                    if day[k] is None or t > day[k]:
-                        day[k] = t
-                    if (lt >= NIGHT_FROM or lt < NIGHT_TO) and (night[k] is None or t < night[k]):
-                        night[k] = t
+                    d = day[k]
+                    if len(d) < 3 or t > d[0]:
+                        d.append(t)
+                        d.sort()
+                        if len(d) > 3:
+                            del d[0]
+                    if lt >= NIGHT_FROM or lt < NIGHT_TO:
+                        e = night[k]
+                        if len(e) < 3 or t < e[-1]:
+                            e.append(t)
+                            e.sort()
+                            if len(e) > 3:
+                                del e[-1]
         expected = len(BANDS) * 20 * COLS * 96
         if rows_read != expected:
             raise RuntimeError(f"moon_diviner_gcp: {rows_read} rows, labels say {expected}")
@@ -79,6 +91,7 @@ class MoonDivinerGcp(Source):
             "_files": [_tab(b) for b in BANDS] + [_lbl(b) for b in BANDS],
             "lat_first": -0.25, "lon_first": -179.75, "step_deg": STEP, "rows": ROWS, "cols": COLS,
             "night_hours": [NIGHT_FROM, NIGHT_TO],
-            "day_max": [round(v, 1) if v is not None else None for v in day],
-            "night_min": [round(v, 1) if v is not None else None for v in night],
+            # the middle of the three; a tile with fewer than three observed bins gets None
+            "day_max": [round(v[1], 1) if len(v) == 3 else None for v in day],
+            "night_min": [round(v[1], 1) if len(v) == 3 else None for v in night],
         }

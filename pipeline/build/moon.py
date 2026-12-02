@@ -47,7 +47,7 @@ from ..core.store import load_interim, load_interim_payload, write_web
 from ..sources import SOURCES
 
 REQUIRES = ["moon_lola", "moon_psr", "moon_names", "moon_sites", "moon_grs", "moon_geology", "moon_illum",
-            "moon_diviner", "moon_grail"]
+            "moon_diviner", "moon_grail", "moon_diviner_gcp"]
 PRODUCES = ["moon/world.json", "moon/cities.json", "moon/nation.json", "moon/lenses.json", "moon/wonders.json",
             "moon/sources.json", "moon/rocket.json", "moon/geolines.json"]
 
@@ -276,6 +276,8 @@ def build() -> None:
     grail = _LonLatGrid(grail_d, grail_d["values"])
     illum = load_interim("moon_illum")
     div = load_interim("moon_diviner")
+    gcp = load_interim("moon_diviner_gcp")
+    gcp_day, gcp_night = _LonLatGrid(gcp, gcp["day_max"]), _LonLatGrid(gcp, gcp["night_min"])
     samples: dict[int, list[tuple[float, float]]] = {}
 
     owner = [OUTSIDE] * n
@@ -383,6 +385,16 @@ def build() -> None:
     tavg = [round(dv[i][4] / dv[i][0]) if i in dv_ok else None for i in range(n)]
     ice_km2 = [round(dv[i][2] / dv[i][0] * HEX_AREA, 1) if i in dv_ok else None for i in range(n)]
     ice_surf_km2 = [round(dv[i][3] / dv[i][0] * HEX_AREA, 1) if i in dv_ok else None for i in range(n)]
+
+    # Measured surface temperatures (Diviner GCP): mean over the cell's samples of the 0.5° tiles' day maximum and
+    # night minimum; a cell gets a value when at least half its samples fall on observed tiles.
+    surf_day: list = [None] * n
+    surf_night: list = [None] * n
+    for i, pts in samples.items():
+        for grid_, out in ((gcp_day, surf_day), (gcp_night, surf_night)):
+            vals = [v for v in (grid_.at(lo, la) for lo, la in pts) if v is not None]
+            if len(vals) * 2 >= len(pts):
+                out[i] = round(sum(vals) / len(vals))
 
     # Labels: every named crater and satellite crater, largest first ("major" from LABEL_MIN_DIAMETER_KM up), then
     # the other named features of FEATURE_TYPES.
@@ -617,9 +629,24 @@ def build() -> None:
          "减去 273 就是摄氏度。数据只覆盖南纬约 80° 以内的方形区域。",
          "note": "地下更深处的温度接近年平均温度，所以地下冰能不能保存主要看年平均温度，地表冰主要看年最高温度。",
          "values": tavg, "domain": _domain([tavg[i] for i in inside if tavg[i] is not None])},
+        {"id": "surf_day", "group": "environment", "name": "白天最高地表温度", "emoji": "🔆", "unit": "K",
+         "format": "int", "scale": "linear", "higher_is": "neutral", "ramp": RAMP_TEMP, "source": "moon_diviner_gcp",
+         "description": "Diviner 2009 年到 2015 年实测的地表热辐射温度。每个 0.5° 方格按每 15 分钟地方时求平均，"
+         "取一天里最热的三档的中间一档，再求格内平均，单位开尔文，减去 273 就是摄氏度。这是地表温度，和年最高温度透镜的"
+         "地下 2 厘米模型温度是两种量。",
+         "note": "离赤道越近，正午太阳越高，地面越热；高纬度和朝向极地的坡面晒得斜，温度低得多。",
+         "values": surf_day, "domain": _domain([surf_day[i] for i in inside if surf_day[i] is not None])},
+        {"id": "surf_night", "group": "environment", "name": "夜里最低地表温度", "emoji": "🌙", "unit": "K",
+         "format": "int", "scale": "linear", "higher_is": "neutral", "ramp": RAMP_TEMP, "source": "moon_diviner_gcp",
+         "description": "Diviner 2009 年到 2015 年实测的地表热辐射温度。每个 0.5° 方格取当地 18 点到次日 6 点之间"
+         "最冷的三档的中间一档，再求格内平均，单位开尔文。月夜约有地球上的两周长。"
+         "南纬 85° 以南太阳贴着地平线绕圈，按地方时算的夜里，高处可能仍有阳光，那里的数值偏高。",
+         "note": "夜里地面靠白天存下的热量慢慢降温。岩石多的地方存热多，夜里比细碎的月壤暖，"
+         "比如年轻的第谷撞击坑坑底，夜里明显比周围暖。",
+         "values": surf_night, "domain": _domain([surf_night[i] for i in inside if surf_night[i] is not None])},
     ]
     write_web("moon/lenses.json", {
-        "vintage": "LOLA GDR LDEM_16；LOLA PSR 2016；LOLA 平均光照 2016；Diviner PRP V2；LP GRS；GRAIL GRGM1200A；USGS 2020",
+        "vintage": "LOLA GDR LDEM_16；LOLA PSR 2016；LOLA 平均光照 2016；Diviner PRP V2；Diviner GCP V1；LP GRS；GRAIL GRGM1200A；USGS 2020",
         "groups": [{"id": "land", "name": "月面", "icon": "g-land"}, {"id": "resource", "name": "资源", "icon": "g-prosperity"},
                    {"id": "environment", "name": "环境", "icon": "g-life"}],
         "lenses": lenses})
@@ -634,7 +661,7 @@ def build() -> None:
                                    "back": "?"})
     users = {"moon_lola": ["moon"], "moon_psr": ["moon"], "moon_names": ["moon"], "moon_sites": ["moon", "rocket"],
              "moon_geology": ["moon"], "moon_grs": ["moon"], "moon_grail": ["moon"], "moon_illum": ["moon"],
-             "moon_diviner": ["moon"]}
+             "moon_diviner": ["moon"], "moon_diviner_gcp": ["moon"]}
     write_web("moon/sources.json", _sources(list(users), users))
 
     print(f"    moon: {grid.cols}×{grid.rows} grid, {len(inside)} inside cells, relief cuts {[round(t) for t in th]} m, "
@@ -646,7 +673,7 @@ def build() -> None:
     print(f"    layers: geology {cnt(geo_period)}, " + ", ".join(f"{e} {cnt(v)}" for e, v in elem.items())
           + f", gravity {cnt(grav)}, sunlight {cnt(sun)}, earth {cnt(earth)} ({sum(earth_model)} by geometry; vs LOLA on "
           f"{len(both)} cells: mean |diff| {earth_mae:.3f}, geometry higher in {earth_higher:.0%}), temperature max {cnt(tmax)} "
-          f"avg {cnt(tavg)}, ice {cnt(ice_km2)} of {len(inside)} cells; periods present "
+          f"avg {cnt(tavg)}, surface day {cnt(surf_day)} night {cnt(surf_night)}, ice {cnt(ice_km2)} of {len(inside)} cells; periods present "
           f"{[PERIODS[k][0] for k in present]}")
 
 
@@ -668,7 +695,7 @@ def check(web_dir: Path) -> list[tuple[str, str]]:
         out.append(("FAIL" if bad else "PASS", f"moon/lenses.json {l['id']}: {bad} values outside the map"))
         filled = sum(1 for v, o in zip(l["values"], w["owner"]) if v is not None and o >= 0)
         if l["id"] in ("elevation", "geology", "gravity", "feo", "tio2", "thorium", "potassium", "mgo", "al2o3",
-                       "cao", "sio2", "earth"):  # whole-map layers
+                       "cao", "sio2", "earth", "surf_day", "surf_night"):  # whole-map layers
             out.append(("PASS" if filled == inside else "FAIL", f"moon/lenses.json {l['id']}: {filled} of {inside} cells have a value"))
         else:  # polar layers: partial by design
             out.append(("PASS" if filled > 50 else "FAIL", f"moon/lenses.json {l['id']}: {filled} of {inside} cells (polar coverage)"))
