@@ -1,14 +1,27 @@
 // lunar branch: what 沐沐 says when you build on a hex. Design doc v7: Moon knowledge is not a rule; 沐沐 mentions it
 // while you build. Every sentence here is computed from the map's own data (moon/lenses.json, world.json, wonders.json)
-// or is a plain physical fact, so nothing is made up for the cell.
+// or is a plain physical fact, so nothing is made up for the cell. Unit types are the USGS unit names put into Chinese
+// by keyword (UNIT_ZH); an unknown name is shown as published.
 
 const fmt = (v) => Math.round(v).toLocaleString("zh-CN");
 const RAD = Math.PI / 180;
+// First match wins: more specific keywords first.
+const UNIT_ZH = [
+  ["Secondary", "次级撞击坑"], ["Catena", "坑链"], ["Fracture Floor", "底部破裂的撞击坑"], ["Hevelius", "东海盆地的溅射物"],
+  ["Janssen", "酒海盆地时期的詹森建造"], ["Dark Mantle", "暗色覆盖物，多为火山碎屑"], ["Dome", "月海穹窿"],
+  ["Mare", "月海玄武岩"], ["Massif", "盆地边缘的山块"], ["Lineated", "盆地的线状地形"], ["Basin", "盆地物质"],
+  ["Grooved", "沟槽地形"], ["Terra-Mantling", "高地覆盖物和平原"], ["Plains", "平原"], ["Terra", "高地"], ["Crater", "撞击坑物质"],
+];
+const unitZh = (name) => (UNIT_ZH.find(([k]) => name.includes(k)) || [null, name])[1];
+const median = (vals) => { const v = vals.filter((x) => x != null).sort((a, b) => a - b); return v.length ? v[v.length >> 1] : null; };
 
 export function createHints(app) {
   const w = app.w, raw = w.raw, grid = w.grid;
   const lens = (id) => (app.data.lenses?.lenses || []).find((l) => l.id === id) || null;
   const elev = lens("elevation"), psr = lens("psr");
+  const geo = lens("geology"), feo = lens("feo"), thor = lens("thorium"), grav = lens("gravity");
+  const sun = lens("sunlight"), temp = lens("temperature"), ice = lens("ice");
+  const feoMed = feo ? median(feo.values) : null;
   const inside = raw.owner.map((o, i) => (o >= 0 ? i : -1)).filter((i) => i >= 0);
   const meanElev = inside.reduce((a, i) => a + raw.elev[i], 0) / inside.length;
   const craters = (raw.labels || []).filter((l) => l.kind === "crater");
@@ -55,6 +68,29 @@ export function createHints(app) {
       else if (alt >= -7) out.push("这里的地球贴着地平线，随着月球的天平动时隐时现（不算地形遮挡）。");
       else out.push("这里看不到地球。嫦娥四号在月球背面，就是靠鹊桥中继卫星和地球通信的。");
     }
+    const gp = geo?.values?.[cell], gu = geo?.cell_unit?.[cell];
+    if (gp != null && gu) {
+      out.push(`这里的地层属于${geo.categories[gp].name}，地质图上这一格主要是${unitZh(geo.units?.[gu]?.name || gu)}。`);
+    }
+    const fe = feo?.values?.[cell], th = thor?.values?.[cell];
+    if (fe != null && th != null) {
+      const cmp = feoMed == null ? "" : fe > feoMed ? "，铁比这张图上一半以上的地方多" : "，铁比这张图上一半以上的地方少";
+      out.push(`月球勘探者号测得这一带月壤里氧化亚铁约 ${fe.toFixed(1)}%，钍约 ${th.toFixed(1)} ppm${cmp}。`);
+    }
+    const s = sun?.values?.[cell];
+    if (s != null) out.push(`这一格平均有 ${Math.round(s * 100)}% 的时间能看到太阳。`);
+    const t = temp?.values?.[cell];
+    if (t != null) out.push(`这里地下 2 厘米处一年里最热的时候平均约 ${t} K，也就是 ${t - 273} °C。`);
+    const ik = ice?.values?.[cell];
+    if (ik != null && ik > 0) {
+      const sk = ice.surface_km2?.[cell];
+      const surf = sk > 0 ? `，其中约 ${sk >= 10 ? fmt(sk) : sk.toFixed(1)} 平方公里在地表就能保存` : "";
+      out.push(`按 Diviner 的热模型，这一格约 ${fmt(ik)} 平方公里的地方，水冰埋在 2.87 米以内能保存十亿年${surf}。能不能真的挖到冰，还要钻下去才知道。`);
+    } else if (ik === 0) {
+      out.push("按 Diviner 的热模型，这一格太热，水冰在 2.87 米以内都保存不住。");
+    }
+    const g = grav?.values?.[cell];
+    if (g != null) out.push(`GRAIL 测到这里的布格重力异常约 ${fmt(g)} 毫伽；数值越高，月壳一般越薄。`);
     const e = elev?.values?.[cell];
     if (e != null) {
       const d = e - meanElev;
