@@ -22,6 +22,9 @@ Also from the five data layers added 2026-12-02 (sampled at the same lattice, or
 * grail: GRAIL Bouguer gravity (mGal, degree 180), mean over the samples.
 * illum: LOLA average sunlit fraction and Earth-visible fraction (terrain included), area-weighted, where the hex is
   covered (south of 65°S).
+* earth beyond LOLA's 65°S raster: the share of time any part of the Earth's disc is above the ideal horizon of a smooth
+  sphere, from the Moon's optical libration over EARTH_YEARS (_earth_geometric). Terrain is ignored; the lens carries
+  a per-cell `model` flag and states how far the geometry is from LOLA where both exist.
 * diviner: Diviner annual maximum and annual average temperature (K, area-weighted) and the area where water ice is
   stable within the modelled 2.87 m, where the 80°S square covers the hex.
 
@@ -39,7 +42,7 @@ from pathlib import Path
 
 from ..core.fetch import read_manifest
 from ..core.hexgrid import HexGrid
-from ..core.moon import MoonProjection
+from ..core.moon import MOON_R_KM, MoonProjection
 from ..core.store import load_interim, load_interim_payload, write_web
 from ..sources import SOURCES
 
@@ -151,6 +154,57 @@ class _Grs:
         return p if p and p[2] <= lon < p[3] + 1e-9 else None
 
 
+EARTH_YEARS = 18.6  # one nodal cycle of the lunar orbit, so the latitude libration's full range is sampled
+EARTH_STEP_H = 6.0
+EARTH_R_KM = 6378.1
+
+
+def _sub_earth_points() -> list[tuple[float, float, float, float]]:
+    """The sub-Earth point over EARTH_YEARS from J2000 every EARTH_STEP_H hours, as (unit vector x, y, z in the
+    selenographic frame: x towards 0°E 0°N, y towards 90°E, z north; and the visibility threshold on cos ψ).
+
+    The Moon's position: the main terms of Meeus, Astronomical Algorithms, 2nd ed., ch. 47 (6 longitude, 4 latitude and
+    5 distance terms); the optical libration: ch. 53. Physical libration (< 0.04°) and nutation are left out. Against
+    Meeus's example 53.a this gives l = −1.12°, b = +4.27° (book: −1.206°, +4.194°).
+    Any part of the Earth's disc is above the ideal horizon when d·cos ψ − R_moon > −R_earth (ψ: angle between the
+    observer and the sub-Earth point; parallax and the Earth's apparent radius both follow from this)."""
+    R, S, C = math.radians, lambda x: math.sin(math.radians(x)), lambda x: math.cos(math.radians(x))
+    inc = R(1.54242)
+    out = []
+    n = int(EARTH_YEARS * 365.25 * 24 / EARTH_STEP_H)
+    for k in range(n):
+        T = k * EARTH_STEP_H / 24 / 36525
+        Lp = 218.3164477 + 481267.88123421 * T
+        D = 297.8501921 + 445267.1114034 * T
+        M = 357.5291092 + 35999.0502909 * T
+        Mp = 134.9633964 + 477198.8675055 * T
+        F = 93.2720950 + 483202.0175233 * T
+        Om = 125.0445479 - 1934.1362891 * T
+        lam = (Lp + 6.288774 * S(Mp) + 1.274027 * S(2 * D - Mp) + 0.658314 * S(2 * D) + 0.213618 * S(2 * Mp)
+               - 0.185116 * S(M) - 0.114332 * S(2 * F))
+        bet = 5.128122 * S(F) + 0.280602 * S(Mp + F) + 0.277693 * S(Mp - F) + 0.173237 * S(2 * D - F)
+        dist = 385000.56 - 20905.355 * C(Mp) - 3699.111 * C(2 * D - Mp) - 2955.968 * C(2 * D) - 569.925 * C(2 * Mp)
+        W, b = R(lam - Om), R(bet)
+        A = math.atan2(math.sin(W) * math.cos(b) * math.cos(inc) - math.sin(b) * math.sin(inc), math.cos(W) * math.cos(b))
+        lo = A - R(F)
+        la = math.asin(-math.sin(W) * math.cos(b) * math.sin(inc) - math.sin(b) * math.cos(inc))
+        out.append((math.cos(la) * math.cos(lo), math.cos(la) * math.sin(lo), math.sin(la),
+                    (MOON_R_KM - EARTH_R_KM) / dist))
+    return out
+
+
+def _earth_geometric(lon: float, lat: float, pts: list, sure_deg: float) -> float:
+    """Share of the sub-Earth samples for which the Earth is (partly) above a smooth horizon at lon, lat."""
+    px, py, pz = math.cos(math.radians(lat)) * math.cos(math.radians(lon)), \
+        math.cos(math.radians(lat)) * math.sin(math.radians(lon)), math.sin(math.radians(lat))
+    psi0 = math.degrees(math.acos(max(-1.0, min(1.0, px))))  # angle from the mean sub-Earth point (0°, 0°)
+    if psi0 < 90.0 - sure_deg:
+        return 1.0
+    if psi0 > 90.0 + sure_deg:
+        return 0.0
+    return sum(1 for ex, ey, ez, t in pts if px * ex + py * ey + pz * ez > t) / len(pts)
+
+
 def _lattice(radius: float, step: float) -> list[tuple[float, float]]:
     """Offsets of a triangular lattice inside a pointy-top hex of the given radius (centre included)."""
     pts = []
@@ -229,10 +283,12 @@ def build() -> None:
     elev_max = [0] * n
     sd: dict[int, float] = {}
     lat_c = [0.0] * n
+    lon_c = [0.0] * n
     for i in range(n):
         cx, cy = grid.center(*grid.col_row(i))
         lon, lat = proj.inverse(cx, cy)
         lat_c[i] = lat
+        lon_c[i] = lon
         hs, pts = [], []
         for dx, dy in lattice:
             lo, la = proj.inverse(cx + dx, cy + dy)
@@ -306,6 +362,21 @@ def build() -> None:
     il_ok = {i for i, a in il.items() if a[0] >= COVER_SHARE * HEX_AREA}
     sun = [round(il[i][1] / il[i][0], 3) if i in il_ok else None for i in range(n)]
     earth = [round(il[i][2] / il[i][0], 3) if i in il_ok else None for i in range(n)]
+    # Beyond LOLA's raster: geometry (see _earth_geometric). Cells far from the limb are sure: the sub-Earth point never
+    # moves more than about 10.7° from (0°, 0°) and the threshold is within 1° of 90°, so 12° is a safe margin.
+    sub = _sub_earth_points()
+    lmax = max(math.degrees(math.acos(max(-1.0, min(1.0, p[0])))) for p in sub)
+    sure = lmax + 1.0 + 0.3
+    earth_model = [False] * n
+    geo_earth = {}
+    for i in range(n):
+        if owner[i] >= 0:
+            geo_earth[i] = round(_earth_geometric(lon_c[i], lat_c[i], sub, sure), 3)
+            if earth[i] is None:
+                earth[i], earth_model[i] = geo_earth[i], True
+    both = [i for i in il_ok if owner[i] >= 0]
+    earth_mae = sum(abs(geo_earth[i] - earth[i]) for i in both) / len(both)
+    earth_higher = sum(1 for i in both if geo_earth[i] > earth[i] + 0.005) / len(both)
     dv = by_area(div["pts"], lambda p: (p[2], p[2] * p[3], p[5], p[7], p[2] * p[4]))
     dv_ok = {i for i, a in dv.items() if a[0] >= COVER_SHARE * HEX_AREA}
     tmax = [round(dv[i][1] / dv[i][0]) if i in dv_ok else None for i in range(n)]
@@ -526,10 +597,14 @@ def build() -> None:
          "values": sun, "domain": [0.0, round(max(v for v in sun if v is not None), 2)]},
         {"id": "earth", "group": "environment", "name": "地球可见", "emoji": "🌍", "unit": "",
          "format": "pct", "scale": "linear", "higher_is": "neutral", "ramp": RAMP_EARTH, "source": "moon_illum",
-         "description": "LOLA 地形模拟多年地球位置，每个地点有多大比例的时间能看到地球圆盘的任意一部分，地形遮挡已经算在内，"
-         "按面积求格内平均。只算南纬 65° 以南；北边的格子留空。",
-         "note": "看得到地球才能直接和地面站通信；看不到的地方要靠中继卫星，比如嫦娥四号用的鹊桥。",
-         "values": earth, "domain": [0.0, 1.0]},
+         "description": "每个地点有多大比例的时间能看到地球圆盘的任意一部分。南纬 65° 以南用 LOLA 的地形模拟，地形遮挡已经算在内，"
+         "按面积求格内平均。南纬 65° 以北用几何计算：按月球天平动算出 "
+         f"{EARTH_YEARS:g} 年里地球在月面上空的位置，每 {EARTH_STEP_H:g} 小时一个点，只看格子中心，把月面当成光滑球面，没有算地形遮挡。"
+         f"在两种结果都有的 {len(both)} 格里，几何计算和 LOLA 平均相差 {earth_mae * 100:.0f} 个百分点，"
+         f"其中 {earth_higher * 100:.0f}% 的格子几何结果偏高，多半是山和坑壁挡住了贴着地平线的地球。",
+         "note": "看得到地球才能直接和地面站通信；看不到的地方要靠中继卫星，比如嫦娥四号用的鹊桥。"
+         "月球正面大部分地方地球一直挂在天上，背面完全看不到，交界的一圈随天平动时隐时现。",
+         "values": earth, "model": earth_model, "domain": [0.0, 1.0]},
         {"id": "temperature", "group": "environment", "name": "年最高温度", "emoji": "🌡️", "unit": "K",
          "format": "int", "scale": "linear", "higher_is": "neutral", "ramp": RAMP_TEMP, "source": "moon_diviner",
          "description": "Diviner 热模型给出的地下 2 厘米处一年里的最高温度，单位开尔文，按面积求格内平均。"
@@ -569,7 +644,8 @@ def build() -> None:
           f"name labels, {len(geolines)} geologic lines, {len(wonders)} wonders")
     cnt = lambda a: sum(1 for i in inside if a[i] is not None)
     print(f"    layers: geology {cnt(geo_period)}, " + ", ".join(f"{e} {cnt(v)}" for e, v in elem.items())
-          + f", gravity {cnt(grav)}, sunlight {cnt(sun)}, earth {cnt(earth)}, temperature max {cnt(tmax)} "
+          + f", gravity {cnt(grav)}, sunlight {cnt(sun)}, earth {cnt(earth)} ({sum(earth_model)} by geometry; vs LOLA on "
+          f"{len(both)} cells: mean |diff| {earth_mae:.3f}, geometry higher in {earth_higher:.0%}), temperature max {cnt(tmax)} "
           f"avg {cnt(tavg)}, ice {cnt(ice_km2)} of {len(inside)} cells; periods present "
           f"{[PERIODS[k][0] for k in present]}")
 
@@ -592,7 +668,7 @@ def check(web_dir: Path) -> list[tuple[str, str]]:
         out.append(("FAIL" if bad else "PASS", f"moon/lenses.json {l['id']}: {bad} values outside the map"))
         filled = sum(1 for v, o in zip(l["values"], w["owner"]) if v is not None and o >= 0)
         if l["id"] in ("elevation", "geology", "gravity", "feo", "tio2", "thorium", "potassium", "mgo", "al2o3",
-                       "cao", "sio2"):  # whole-map layers
+                       "cao", "sio2", "earth"):  # whole-map layers
             out.append(("PASS" if filled == inside else "FAIL", f"moon/lenses.json {l['id']}: {filled} of {inside} cells have a value"))
         else:  # polar layers: partial by design
             out.append(("PASS" if filled > 50 else "FAIL", f"moon/lenses.json {l['id']}: {filled} of {inside} cells (polar coverage)"))
