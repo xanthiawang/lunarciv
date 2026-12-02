@@ -19,7 +19,7 @@ class MoonLola(Source):
         license="NASA 数据，页面未写专门许可；按 NASA 媒体使用指南，署名 NASA/GSFC，不得暗示 NASA 认可",
         description="月面高程，每度 16 像元，约 1.9 公里一个像元，相对半径 1737.4 公里的参考球面。"
         "地图取南纬 40° 以南，每隔一个像元取样，用来算每个六边形的平均高程、最高点和起伏。",
-        used_for=["月面地形", "透镜：高程"],
+        used_for=["月面地形", "透镜：高程", "地形阴影底图"],
     )
 
     def fetch(self, force=False):

@@ -44,7 +44,7 @@ class MoonNames(Source):
         license="公有领域（元数据 useconst 字段）",
         description="IAU 批准的月球地名、类型、直径和中心经纬度，控制网为 LOLA 2011。地图取南纬 40° 以南的地名，"
         "大的撞击坑标在图上，着陆站点用它们的 IAU 名。",
-        used_for=["月面地名", "奇观：着陆站点"],
+        used_for=["月面地名：撞击坑和卫星坑、山、谷、着陆站", "奇观：着陆站点"],
     )
 
     def fetch(self, force=False):

@@ -16,14 +16,17 @@ Per inside cell, from about 120 sample points spread over the hex:
 Also from the five data layers added 2026-12-02 (sampled at the same lattice, or summed by area):
 * geology: the unified geologic map's unit at each sample; the lens shows the period with the most samples, and the
   hint names the most common unit.
-* grs: Lunar Prospector FeO (wt%) and Th (ppm), mean over the samples' 2° pixels.
+* grs: Lunar Prospector FeO, MgO, Al2O3, SiO2, CaO (wt%), K and Th (ppm), mean over the samples' 2° pixels. TiO2 is
+  left out: south of 40°S its median value is no larger than its median 1-sigma (moon_grs sigma_median).
 * grail: GRAIL Bouguer gravity (mGal, degree 180), mean over the samples.
 * illum: LOLA average sunlit fraction and Earth-visible fraction (terrain included), area-weighted, where the hex is
   covered (south of 65°S).
-* diviner: Diviner annual maximum temperature (K, area-weighted) and the area where water ice is stable within the
-  modelled 2.87 m, where the 80°S square covers the hex.
+* diviner: Diviner annual maximum and annual average temperature (K, area-weighted) and the area where water ice is
+  stable within the modelled 2.87 m, where the 80°S square covers the hex.
 
-Also: lenses (高程, 永久阴影, and the seven above), wonders (landers and NASA's Artemis candidate regions), crater labels, sources and
+Also: lenses (高程, 永久阴影, and the layers above), wonders (landers and NASA's Artemis candidate regions), labels (every
+named crater and satellite crater, and the named mountains, valleys, landing stations and the like), geolines.json
+(the geologic map's linear features: crater rims, wrinkle ridges, graben, crater chains, basin rings), sources and
 rocket.json (the landing target of the rocket link). cities.json is empty: there are no cities on the Moon yet.
 """
 
@@ -42,13 +45,26 @@ from ..sources import SOURCES
 REQUIRES = ["moon_lola", "moon_psr", "moon_names", "moon_sites", "moon_grs", "moon_geology", "moon_illum",
             "moon_diviner", "moon_grail"]
 PRODUCES = ["moon/world.json", "moon/cities.json", "moon/nation.json", "moon/lenses.json", "moon/wonders.json",
-            "moon/sources.json", "moon/rocket.json"]
+            "moon/sources.json", "moon/rocket.json", "moon/geolines.json"]
 
 EDGE_LAT = -40.0
 RADIUS_KM = 25.0
 SAMPLE_KM = 4.0  # spacing of the sample lattice inside a hex
 ICE_SHARE = 0.10
-LABEL_MIN_DIAMETER_KM = 70.0
+LABEL_MIN_DIAMETER_KM = 70.0  # craters this big are "major": ring drawn from the whole-map view
+# Named features other than craters, labelled by name and type.
+FEATURE_TYPES = {"Mons, montes": "山", "Vallis, valles": "谷", "Statio": "着陆站", "Mare, maria": "海",
+                 "Lacus, lacūs": "湖", "Rima, rimae": "月溪", "Rupes, rupēs": "峭壁", "Dorsum, dorsa": "皱脊",
+                 "Promontorium, promontoria": "海角", "Planitia, planitiae": "平原", "Catena, catenae": "坑链"}
+# Geologic linear features (moon_geology lines): Chinese name and stroke colour.
+LINE_KINDS = {"rim": ("坑缘", "#f4ead0"), "buried": ("埋藏坑缘", "#cbbf9f"), "ridge": ("皱脊", "#e0b36a"),
+              "graben": ("地堑", "#d9785a"), "catena": ("坑链", "#a8c8e8"), "ring": ("盆地环", "#f2d64b"),
+              "channel": ("火山沟道", "#e88a5a"), "lineament": ("线性构造", "#b8b0d0")}
+RAMP_OXIDE = {"mgo": ["#22202a", "#3b2f4a", "#5c3f6a", "#86528a", "#b46ca6", "#e3a0c8"],
+              "al2o3": ["#202326", "#353d45", "#556270", "#7f8fa0", "#b4c0cc", "#eef2f5"],
+              "sio2": ["#23241e", "#3d3f2e", "#5e6242", "#878b5a", "#b4b87a", "#e4e6a8"],
+              "cao": ["#262222", "#423634", "#664e48", "#90705e", "#bf9a7e", "#eed2b4"],
+              "k": ["#1f2226", "#2c3a4a", "#3d5878", "#5b7fa6", "#8aaccc", "#c8dcee"]}
 OUTSIDE = -2
 HEX_AREA = 1.5 * math.sqrt(3) * RADIUS_KM ** 2
 STATES = [
@@ -193,7 +209,9 @@ def build() -> None:
     lattice = _lattice(RADIUS_KM, SAMPLE_KM)
     geo = load_interim("moon_geology")
     geo_grid = _LonLatGrid(geo, _unrle(geo["rle"]))
-    grs = _Grs(load_interim("moon_grs")["pixels"])
+    grs_d = load_interim("moon_grs")
+    grs = _Grs(grs_d["pixels"])
+    sig = grs_d["sigma_median"]
     grail_d = load_interim("moon_grail")
     grail = _LonLatGrid(grail_d, grail_d["values"])
     illum = load_interim("moon_illum")
@@ -238,13 +256,15 @@ def build() -> None:
     codes = geo["codes"]
     geo_period: list = [None] * n
     geo_unit: list = [None] * n
-    feo: list = [None] * n
-    thor: list = [None] * n
+    # GRS pixel columns: FeO 4, K 6, Th 7, MgO 8, Al2O3 9, SiO2 10, CaO 11 (TiO2, column 5, is left out; see above)
+    elem_col = {"feo": 4, "k": 6, "th": 7, "mgo": 8, "al2o3": 9, "sio2": 10, "cao": 11}
+    elem = {e: [None] * n for e in elem_col}
     grav: list = [None] * n
     for i, pts in samples.items():
         units: dict[int, int] = {}
         per = [0] * len(PERIODS)
-        fe, t, nn, g = 0.0, 0.0, 0, 0.0
+        acc = dict.fromkeys(elem_col, 0.0)
+        nn, g = 0, 0.0
         for lo, la in pts:
             u = geo_grid.at(lo, la)
             if u >= 0:
@@ -252,14 +272,18 @@ def build() -> None:
                 per[_period(codes[u])] += 1
             p = grs.at(lo, la)
             if p:
-                fe, t, nn = fe + p[4], t + p[7], nn + 1
+                nn += 1
+                for e, col in elem_col.items():
+                    acc[e] += p[col]
             g += grail.at(lo, la)
         if units:
             geo_unit[i] = max(units, key=units.get)
             geo_period[i] = max(range(len(PERIODS)), key=lambda k: per[k])
         if nn:
-            feo[i], thor[i] = round(fe / nn, 2), round(t / nn, 2)
+            for e in elem_col:
+                elem[e][i] = round(acc[e] / nn) if e == "k" else round(acc[e] / nn, 2)
         grav[i] = round(g / len(pts))
+    feo, thor = elem["feo"], elem["th"]
 
     # Polar products: sum true areas of the source points falling in each hex.
     def by_area(points, value_at):
@@ -267,7 +291,7 @@ def build() -> None:
         for p in points:
             c = grid.cell_at(*proj(p[1], p[0]))
             if c >= 0 and owner[c] >= 0:
-                a = acc.setdefault(c, [0.0] * 4)
+                a = acc.setdefault(c, [0.0] * 5)
                 for k, v in enumerate(value_at(p)):
                     a[k] += v
         return acc
@@ -276,20 +300,51 @@ def build() -> None:
     il_ok = {i for i, a in il.items() if a[0] >= COVER_SHARE * HEX_AREA}
     sun = [round(il[i][1] / il[i][0], 3) if i in il_ok else None for i in range(n)]
     earth = [round(il[i][2] / il[i][0], 3) if i in il_ok else None for i in range(n)]
-    dv = by_area(div["pts"], lambda p: (p[2], p[2] * p[3], p[5], p[7]))
+    dv = by_area(div["pts"], lambda p: (p[2], p[2] * p[3], p[5], p[7], p[2] * p[4]))
     dv_ok = {i for i, a in dv.items() if a[0] >= COVER_SHARE * HEX_AREA}
     tmax = [round(dv[i][1] / dv[i][0]) if i in dv_ok else None for i in range(n)]
+    tavg = [round(dv[i][4] / dv[i][0]) if i in dv_ok else None for i in range(n)]
     ice_km2 = [round(dv[i][2] / dv[i][0] * HEX_AREA, 1) if i in dv_ok else None for i in range(n)]
     ice_surf_km2 = [round(dv[i][3] / dv[i][0] * HEX_AREA, 1) if i in dv_ok else None for i in range(n)]
 
-    # Labels: named craters, largest first.
+    # Labels: every named crater and satellite crater, largest first ("major" from LABEL_MIN_DIAMETER_KM up), then
+    # the other named features of FEATURE_TYPES.
     labels = []
+    skipped_types: dict[str, int] = {}
     for f in sorted(names["features"], key=lambda f: -(f["diameter_km"] or 0)):
-        if f["type"] != "Crater, craters" or (f["diameter_km"] or 0) < LABEL_MIN_DIAMETER_KM or f["lat"] > EDGE_LAT:
+        if f["lat"] > EDGE_LAT:
             continue
+        d = f["diameter_km"] or 0
         x, y = proj(f["lon"], f["lat"])
-        labels.append({"name": f["name"], "x": round(x, 1), "y": round(y, 1), "kind": "crater",
-                       "diameter_km": f["diameter_km"]})
+        if f["type"] in ("Crater, craters", "Satellite Feature"):
+            if d <= 0:
+                continue
+            labels.append({"name": f["name"], "x": round(x, 1), "y": round(y, 1), "kind": "crater",
+                           "diameter_km": d, "major": f["type"] == "Crater, craters" and d >= LABEL_MIN_DIAMETER_KM,
+                           "satellite": f["type"] == "Satellite Feature"})
+        elif f["type"] in FEATURE_TYPES:
+            labels.append({"name": f["name"], "x": round(x, 1), "y": round(y, 1), "kind": "feature",
+                           "type": FEATURE_TYPES[f["type"]], "diameter_km": d or None, "origin": f.get("origin") or ""})
+        else:
+            skipped_types[f["type"]] = skipped_types.get(f["type"], 0) + 1
+    if skipped_types:
+        print(f"    ! name types without a label rule, left out: {skipped_types}")
+
+    # Geologic linear features, in map km; consecutive points closer than 0.5 km are merged.
+    geolines = []
+    for kind, pts in geo["lines"]:
+        xy = []
+        for la, lo in pts:
+            x, y = proj(lo, la)
+            if not xy or math.hypot(x - xy[-2], y - xy[-1]) >= 0.5:
+                xy += [round(x, 1), round(y, 1)]
+        if len(xy) >= 4:
+            geolines.append([kind, xy])
+    write_web("moon/geolines.json", {
+        "source": "moon_geology",
+        "kinds": {k: {"name": v[0], "color": v[1]} for k, v in LINE_KINDS.items()},
+        "lines": geolines,  # [kind, [x0, y0, x1, y1, …]] in map km
+    })
     feat = {f["name"]: f for f in names["features"]}
 
     tables = {
@@ -389,6 +444,31 @@ def build() -> None:
     ]
     # The psr lens belongs with the resources.
     lenses[1]["group"] = "resource"
+    def oxide(eid, name, emoji, what, note):
+        v = elem[eid]
+        unit_pct = eid != "k"
+        err = f"{sig[eid]:.1f} 个百分点" if unit_pct else f"{sig[eid]:.0f} ppm"
+        dom = _domain([v[i] for i in inside if v[i] is not None])
+        span = (dom[1] - dom[0]) / sig[eid]
+        return {"id": eid if eid != "k" else "potassium", "group": "resource", "name": name, "emoji": emoji,
+                "unit": "%" if unit_pct else "ppm", "format": "float" if unit_pct else "int", "scale": "linear",
+                "higher_is": "neutral", "ramp": RAMP_OXIDE[eid], "source": "moon_grs",
+                "description": f"月球勘探者号伽马射线谱仪测得的{what}，像元约 2°，比六边形粗，相邻格子常常相同。"
+                f"单个像元的典型误差约 {err}，颜色从最浅到最深相差约 {span:.1f} 倍误差，差别小于一倍误差的两个格子分不出高低。",
+                "note": note, "values": v, "domain": dom}
+
+    elem_lenses = [
+        oxide("k", "钾", "🧂", "钾含量，单位百万分之一",
+              "钾和钍、稀土元素一起富集在克里普岩里，所以钾高的地方钍通常也高。"),
+        oxide("mgo", "氧化镁", "🟣", "氧化镁重量百分比",
+              "斜长岩高地含镁低；富含辉石、橄榄石的岩石含镁高。"),
+        oxide("al2o3", "氧化铝", "⬜", "氧化铝重量百分比",
+              "月球高地的斜长岩主要由富铝的斜长石组成，所以高地铝含量最高，月海玄武岩铝含量低。"),
+        oxide("cao", "氧化钙", "🦴", "氧化钙重量百分比",
+              "斜长石富含钙，高地斜长岩的钙含量也偏高。"),
+        oxide("sio2", "二氧化硅", "💎", "二氧化硅重量百分比",
+              "月球常见岩石的二氧化硅含量相差不大。"),
+    ]
     units_info = geo["units"]
     present = sorted({p for p in geo_period if p is not None})
     lenses += [
@@ -411,14 +491,16 @@ def build() -> None:
          "values": grav, "domain": _domain([grav[i] for i in inside])},
         {"id": "feo", "group": "resource", "name": "氧化亚铁", "emoji": "🔩", "unit": "%",
          "format": "float", "scale": "linear", "higher_is": "neutral", "ramp": RAMP_FEO, "source": "moon_grs",
-         "description": "月球勘探者号伽马射线谱仪测得的氧化亚铁重量百分比，像元约 2°，比六边形粗，相邻格子常常相同。",
+         "description": "月球勘探者号伽马射线谱仪测得的氧化亚铁重量百分比，像元约 2°，比六边形粗，相邻格子常常相同。"
+         f"单个像元的典型误差约 {sig['feo']:.1f} 个百分点。",
          "note": "月海玄武岩和南极-艾特肯盆地底部铁含量高，高地斜长岩铁含量低。",
          "values": feo, "domain": _domain([feo[i] for i in inside if feo[i] is not None])},
         {"id": "thorium", "group": "resource", "name": "钍", "emoji": "☢️", "unit": "ppm",
          "format": "float", "scale": "linear", "higher_is": "neutral", "ramp": RAMP_TH, "source": "moon_grs",
-         "description": "月球勘探者号伽马射线谱仪测得的钍含量，单位百万分之一，像元约 2°。",
+         "description": f"月球勘探者号伽马射线谱仪测得的钍含量，单位百万分之一，像元约 2°。单个像元的典型误差约 {sig['th']:.1f} ppm。",
          "note": "钍和钾、稀土元素一起富集在克里普岩里。",
          "values": thor, "domain": _domain([thor[i] for i in inside if thor[i] is not None])},
+        *elem_lenses,
         {"id": "ice", "group": "resource", "name": "水冰稳定区", "emoji": "❄️", "unit": "平方公里",
          "format": "float", "scale": "linear", "higher_is": "neutral", "ramp": RAMP_ICE, "source": "moon_diviner",
          "description": "Diviner 热模型算出、在地下 2.87 米以内水冰十亿年升华不超过每平方米 1 千克的面积。"
@@ -443,9 +525,15 @@ def build() -> None:
          "减去 273 就是摄氏度。数据只覆盖南纬约 80° 以内的方形区域。",
          "note": "年最高温度低于约 110 K 的地方，水冰可以在地表长期保存。格内平均会抹平几公里大小的冷阱，冷阱面积看水冰稳定区。",
          "values": tmax, "domain": _domain([tmax[i] for i in inside if tmax[i] is not None])},
+        {"id": "temp_avg", "group": "environment", "name": "年平均温度", "emoji": "🌡️", "unit": "K",
+         "format": "int", "scale": "linear", "higher_is": "neutral", "ramp": RAMP_TEMP, "source": "moon_diviner",
+         "description": "Diviner 热模型给出的地下 2 厘米处一年的平均温度，单位开尔文，按面积求格内平均。"
+         "减去 273 就是摄氏度。数据只覆盖南纬约 80° 以内的方形区域。",
+         "note": "地下更深处的温度接近年平均温度，所以地下冰能不能保存主要看年平均温度，地表冰主要看年最高温度。",
+         "values": tavg, "domain": _domain([tavg[i] for i in inside if tavg[i] is not None])},
     ]
     write_web("moon/lenses.json", {
-        "vintage": "LOLA GDR LDEM_16；LOLA PSR 2016；LOLA 平均光照 2016；Diviner PRP V2；LP GRS；GRAIL GRGM1200A；USGS 2020",
+        "vintage": "LOLA GDR LDEM_16；LOLA PSR 2016；LOLA 平均光照 2016；Diviner PRP V2；LP GRS（不含二氧化钛）；GRAIL GRGM1200A；USGS 2020",
         "groups": [{"id": "land", "name": "月面", "icon": "g-land"}, {"id": "resource", "name": "资源", "icon": "g-prosperity"},
                    {"id": "environment", "name": "环境", "icon": "g-life"}],
         "lenses": lenses})
@@ -465,10 +553,13 @@ def build() -> None:
 
     print(f"    moon: {grid.cols}×{grid.rows} grid, {len(inside)} inside cells, relief cuts {[round(t) for t in th]} m, "
           f"{sum(1 for c in cover if c == 11)} 永久阴影区 cells, PSR total {sum(psr_inside):.0f} km², "
-          f"{len(labels)} crater labels, {len(wonders)} wonders")
+          f"{sum(l['kind'] == 'crater' for l in labels)} crater labels "
+          f"({sum(bool(l.get('major')) for l in labels)} major), {sum(l['kind'] == 'feature' for l in labels)} other "
+          f"name labels, {len(geolines)} geologic lines, {len(wonders)} wonders")
     cnt = lambda a: sum(1 for i in inside if a[i] is not None)
-    print(f"    layers: geology {cnt(geo_period)}, FeO {cnt(feo)}, Th {cnt(thor)}, gravity {cnt(grav)}, "
-          f"sunlight {cnt(sun)}, earth {cnt(earth)}, temperature {cnt(tmax)}, ice {cnt(ice_km2)} of {len(inside)} cells; periods present "
+    print(f"    layers: geology {cnt(geo_period)}, " + ", ".join(f"{e} {cnt(v)}" for e, v in elem.items())
+          + f", gravity {cnt(grav)}, sunlight {cnt(sun)}, earth {cnt(earth)}, temperature max {cnt(tmax)} "
+          f"avg {cnt(tavg)}, ice {cnt(ice_km2)} of {len(inside)} cells; periods present "
           f"{[PERIODS[k][0] for k in present]}")
 
 
@@ -489,8 +580,20 @@ def check(web_dir: Path) -> list[tuple[str, str]]:
         bad = sum(1 for v, o in zip(l["values"], w["owner"]) if v is not None and o < 0)
         out.append(("FAIL" if bad else "PASS", f"moon/lenses.json {l['id']}: {bad} values outside the map"))
         filled = sum(1 for v, o in zip(l["values"], w["owner"]) if v is not None and o >= 0)
-        if l["id"] in ("elevation", "geology", "gravity", "feo", "thorium"):  # whole-map layers
+        if l["id"] in ("elevation", "geology", "gravity", "feo", "thorium", "potassium", "mgo", "al2o3", "cao",
+                       "sio2"):  # whole-map layers
             out.append(("PASS" if filled == inside else "FAIL", f"moon/lenses.json {l['id']}: {filled} of {inside} cells have a value"))
         else:  # polar layers: partial by design
             out.append(("PASS" if filled > 50 else "FAIL", f"moon/lenses.json {l['id']}: {filled} of {inside} cells (polar coverage)"))
+    gl = Path(web_dir) / "moon" / "geolines.json"
+    if gl.exists():
+        g = json.loads(gl.read_text())
+        side = w["width"]
+        off = sum(1 for _, xy in g["lines"] for v in xy if not -1 <= v <= side + 1)
+        unknown = {k for k, _ in g["lines"]} - set(g["kinds"])
+        ok = g["lines"] and not off and not unknown
+        out.append(("PASS" if ok else "FAIL", f"moon/geolines.json: {len(g['lines'])} lines, {off} coordinates off the map, "
+                    f"kinds without a name {sorted(unknown)}"))
+    else:
+        out.append(("FAIL", "moon/geolines.json missing"))
     return out

@@ -44,7 +44,8 @@ export function createHints(app) {
     const inC = craters.filter((c) => Math.hypot(c.x - x, c.y - y) <= c.diameter_km / 2).sort((a, b) => a.diameter_km - b.diameter_km)[0];
     if (inC) out.push(`我们在 ${inC.name} 撞击坑里面，它直径大约 ${fmt(inC.diameter_km)} 公里。`);
     else if (craters.length) {
-      const n = craters.reduce((a, c) => (Math.hypot(c.x - x, c.y - y) < Math.hypot(a.x - x, a.y - y) ? c : a));
+      const big = craters.filter((c) => c.major);
+      const n = (big.length ? big : craters).reduce((a, c) => (Math.hypot(c.x - x, c.y - y) < Math.hypot(a.x - x, a.y - y) ? c : a));
       out.push(`离这里最近的大撞击坑是 ${n.name}，坑中心在 ${fmt(Math.hypot(n.x - x, n.y - y))} 公里外。`);
     }
     const p = psr?.values?.[cell];
