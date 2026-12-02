@@ -7,7 +7,7 @@ from ..core.source import Source, SourceInfo
 # shapefile; its .dbf has every attribute, read here with struct. Keeps features south of KEEP_SOUTH_OF.
 URL = "https://asc-planetarynames-data.s3.us-west-2.amazonaws.com/MOON_nomenclature_center_pts.zip"
 FILE = "MOON_nomenclature_center_pts.zip"
-KEEP_SOUTH_OF = -40.0
+KEEP_SOUTH_OF = 0.0
 
 
 def read_dbf(b: bytes) -> list[dict]:
@@ -42,7 +42,7 @@ class MoonNames(Source):
         publisher="国际天文学联合会行星系统命名工作组；美国地质调查局天体地质科学中心维护",
         homepage="https://planetarynames.wr.usgs.gov/",
         license="公有领域（元数据 useconst 字段）",
-        description="IAU 批准的月球地名、类型、直径和中心经纬度，控制网为 LOLA 2011。地图取南纬 40° 以南的地名，"
+        description="IAU 批准的月球地名、类型、直径和中心经纬度，控制网为 LOLA 2011。地图取南半球的地名，"
         "大的撞击坑标在图上，着陆站点用它们的 IAU 名。",
         used_for=["月面地名：撞击坑和卫星坑、山、谷、着陆站", "奇观：着陆站点"],
     )

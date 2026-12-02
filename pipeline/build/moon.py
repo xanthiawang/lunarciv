@@ -1,6 +1,6 @@
 """The lunar south-polar map: web/data/moon/*.json, read by the same browser app when the URL has ?world=moon.
 
-Frame: everything south of EDGE_LAT (40°S, so the Chang'e-4 and Chang'e-6 landing sites are on the map), Lambert
+Frame: everything south of EDGE_LAT (the equator: the whole southern hemisphere, with its maria), Lambert
 azimuthal equal-area centred on the south pole (core/moon.py), 25 km hexes like the China map. Cells whose centre is
 north of the edge are "outside" (owner −2, drawn dimmed). Inside cells belong to the near side (owner 0, |lon| ≤ 90°)
 or the far side (owner 1).
@@ -16,8 +16,9 @@ Per inside cell, from about 120 sample points spread over the hex:
 Also from the five data layers added 2026-12-02 (sampled at the same lattice, or summed by area):
 * geology: the unified geologic map's unit at each sample; the lens shows the period with the most samples, and the
   hint names the most common unit.
-* grs: Lunar Prospector FeO, MgO, Al2O3, SiO2, CaO (wt%), K and Th (ppm), mean over the samples' 2° pixels. TiO2 is
-  left out: south of 40°S its median value is no larger than its median 1-sigma (moon_grs sigma_median).
+* grs: Lunar Prospector FeO, TiO2, MgO, Al2O3, SiO2, CaO (wt%), K and Th (ppm), mean over the samples' 2° pixels.
+  Each lens states the median 1-sigma (moon_grs sigma_median) and how many of them the colour range spans. TiO2 is
+  within its error over most highland cells; only the high-titanium mare basalts stand out.
 * grail: GRAIL Bouguer gravity (mGal, degree 180), mean over the samples.
 * illum: LOLA average sunlit fraction and Earth-visible fraction (terrain included), area-weighted, where the hex is
   covered (south of 65°S).
@@ -47,7 +48,7 @@ REQUIRES = ["moon_lola", "moon_psr", "moon_names", "moon_sites", "moon_grs", "mo
 PRODUCES = ["moon/world.json", "moon/cities.json", "moon/nation.json", "moon/lenses.json", "moon/wonders.json",
             "moon/sources.json", "moon/rocket.json", "moon/geolines.json"]
 
-EDGE_LAT = -40.0
+EDGE_LAT = 0.0
 RADIUS_KM = 25.0
 SAMPLE_KM = 4.0  # spacing of the sample lattice inside a hex
 ICE_SHARE = 0.10
@@ -64,6 +65,7 @@ RAMP_OXIDE = {"mgo": ["#22202a", "#3b2f4a", "#5c3f6a", "#86528a", "#b46ca6", "#e
               "al2o3": ["#202326", "#353d45", "#556270", "#7f8fa0", "#b4c0cc", "#eef2f5"],
               "sio2": ["#23241e", "#3d3f2e", "#5e6242", "#878b5a", "#b4b87a", "#e4e6a8"],
               "cao": ["#262222", "#423634", "#664e48", "#90705e", "#bf9a7e", "#eed2b4"],
+              "tio2": ["#1d2224", "#24383c", "#2c5458", "#3a7a74", "#5aa894", "#9ad8b8"],
               "k": ["#1f2226", "#2c3a4a", "#3d5878", "#5b7fa6", "#8aaccc", "#c8dcee"]}
 OUTSIDE = -2
 HEX_AREA = 1.5 * math.sqrt(3) * RADIUS_KM ** 2
@@ -256,8 +258,8 @@ def build() -> None:
     codes = geo["codes"]
     geo_period: list = [None] * n
     geo_unit: list = [None] * n
-    # GRS pixel columns: FeO 4, K 6, Th 7, MgO 8, Al2O3 9, SiO2 10, CaO 11 (TiO2, column 5, is left out; see above)
-    elem_col = {"feo": 4, "k": 6, "th": 7, "mgo": 8, "al2o3": 9, "sio2": 10, "cao": 11}
+    # GRS pixel columns: FeO 4, TiO2 5, K 6, Th 7, MgO 8, Al2O3 9, SiO2 10, CaO 11
+    elem_col = {"feo": 4, "tio2": 5, "k": 6, "th": 7, "mgo": 8, "al2o3": 9, "sio2": 10, "cao": 11}
     elem = {e: [None] * n for e in elem_col}
     grav: list = [None] * n
     for i, pts in samples.items():
@@ -376,7 +378,7 @@ def build() -> None:
         "boundary": {"undefined": [], "sections": [], "note": ""},
         "labels": labels,
         "notice": {"text": "月面地图由 NASA、IAU 公开数据生成，仅供个人学习。",
-                   "boundary": "南纬 40° 以南，兰伯特方位等积投影，月球正面朝上。",
+                   "boundary": "月球南半球，兰伯特方位等积投影，以南极为中心，月球正面朝上。",
                    "sources": ["moon_lola", "moon_psr", "moon_names", "moon_geology", "moon_grs", "moon_grail",
                                "moon_illum", "moon_diviner"]},
     }
@@ -419,7 +421,7 @@ def build() -> None:
         "version": 2, "vintage": {"sites": sites.get("vintage", "")}, "sources": ["moon_sites", "moon_names"],
         "rules": [
             {"id": "lander", "kind": "landmark", "kinds": ["landmark"], "year": 2025,
-             "text": "南纬 40° 以南全部已着陆或撞击月面的探测器，坐标取自任务论文或 LROC 图像页。"},
+             "text": "南半球已着陆或撞击月面的探测器，坐标取自任务论文、NASA 档案或 LROC 图像页。"},
             {"id": "artemis", "kind": "natural", "kinds": ["natural"], "year": 2024,
              "text": "NASA 2024 年第 24-136 号新闻稿列出的九个阿耳忒弥斯载人登月候选区，同名地貌合并。"},
         ],
@@ -460,6 +462,8 @@ def build() -> None:
     elem_lenses = [
         oxide("k", "钾", "🧂", "钾含量，单位百万分之一",
               "钾和钍、稀土元素一起富集在克里普岩里，所以钾高的地方钍通常也高。"),
+        oxide("tio2", "二氧化钛", "🧪", "二氧化钛重量百分比",
+              "高地的二氧化钛含量大多在测量误差以内，只有月海里的高钛玄武岩明显突出。"),
         oxide("mgo", "氧化镁", "🟣", "氧化镁重量百分比",
               "斜长岩高地含镁低；富含辉石、橄榄石的岩石含镁高。"),
         oxide("al2o3", "氧化铝", "⬜", "氧化铝重量百分比",
@@ -533,13 +537,13 @@ def build() -> None:
          "values": tavg, "domain": _domain([tavg[i] for i in inside if tavg[i] is not None])},
     ]
     write_web("moon/lenses.json", {
-        "vintage": "LOLA GDR LDEM_16；LOLA PSR 2016；LOLA 平均光照 2016；Diviner PRP V2；LP GRS（不含二氧化钛）；GRAIL GRGM1200A；USGS 2020",
+        "vintage": "LOLA GDR LDEM_16；LOLA PSR 2016；LOLA 平均光照 2016；Diviner PRP V2；LP GRS；GRAIL GRGM1200A；USGS 2020",
         "groups": [{"id": "land", "name": "月面", "icon": "g-land"}, {"id": "resource", "name": "资源", "icon": "g-prosperity"},
                    {"id": "environment", "name": "环境", "icon": "g-life"}],
         "lenses": lenses})
     write_web("moon/nation.json", {
-        "vintage": "", "year": None, "currency": "CNY", "scope": "月球南纬 40° 以南",
-        "nation": {"name": "月球南极区", "population": None, "gdp": None},
+        "vintage": "", "year": None, "currency": "CNY", "scope": "月球南半球",
+        "nation": {"name": "月球南半球", "population": None, "gdp": None},
         "yields": [], "industries": {}, "rule": "月面没有城市；着陆点和候选区画成奇观。",
     })
     target = proj(*(lambda f: (f["lon"], f["lat"]))(feat["Shackleton"])) if "Shackleton" in feat else (proj.half, proj.half)
@@ -574,14 +578,14 @@ def check(web_dir: Path) -> list[tuple[str, str]]:
         if len(w[k]) != n:
             out.append(("FAIL", f"moon/world.json {k}: {len(w[k])} values for {n} cells"))
     inside = sum(1 for o in w["owner"] if o >= 0)
-    out.append(("PASS" if inside > 1000 else "FAIL", f"moon/world.json: {inside} cells inside 40°S"))
+    out.append(("PASS" if inside > 1000 else "FAIL", f"moon/world.json: {inside} cells inside the map edge"))
     lf = json.loads((Path(web_dir) / "moon" / "lenses.json").read_text())
     for l in lf["lenses"]:
         bad = sum(1 for v, o in zip(l["values"], w["owner"]) if v is not None and o < 0)
         out.append(("FAIL" if bad else "PASS", f"moon/lenses.json {l['id']}: {bad} values outside the map"))
         filled = sum(1 for v, o in zip(l["values"], w["owner"]) if v is not None and o >= 0)
-        if l["id"] in ("elevation", "geology", "gravity", "feo", "thorium", "potassium", "mgo", "al2o3", "cao",
-                       "sio2"):  # whole-map layers
+        if l["id"] in ("elevation", "geology", "gravity", "feo", "tio2", "thorium", "potassium", "mgo", "al2o3",
+                       "cao", "sio2"):  # whole-map layers
             out.append(("PASS" if filled == inside else "FAIL", f"moon/lenses.json {l['id']}: {filled} of {inside} cells have a value"))
         else:  # polar layers: partial by design
             out.append(("PASS" if filled > 50 else "FAIL", f"moon/lenses.json {l['id']}: {filled} of {inside} cells (polar coverage)"))

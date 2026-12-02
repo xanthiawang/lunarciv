@@ -8,7 +8,7 @@ from ..core.source import Source, SourceInfo
 # the 25 km hexes. process() keeps rows south of KEEP_SOUTH_OF, every STEP-th pixel.
 BASE = "https://pds-geosciences.wustl.edu/grail/grail-l-lgrs-5-rdr-v1/grail_1001/rsdmap/"
 IMG, LBL = "gggrx_1200a_boug_l180.img", "gggrx_1200a_boug_l180.lbl"
-KEEP_SOUTH_OF = -38.0
+KEEP_SOUTH_OF = 2.0
 STEP = 4
 
 

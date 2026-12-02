@@ -6,7 +6,7 @@ from ..core.source import Source, SourceInfo
 # latitude), so the interim stays a few MB; the moon builder samples each hex from it.
 BASE = "https://pds-geosciences.wustl.edu/lro/lro-l-lola-3-rdr-v1/lrolol_1xxx/data/lola_gdr/cylindrical/img/"
 IMG, LBL = "ldem_16.img", "ldem_16.lbl"
-KEEP_SOUTH_OF = -40.0
+KEEP_SOUTH_OF = 2.5  # a little past the equator, so edge hexes get full samples
 STEP = 2
 
 
@@ -18,7 +18,7 @@ class MoonLola(Source):
         homepage="https://pds-geosciences.wustl.edu/missions/lro/lola.htm",
         license="NASA 数据，页面未写专门许可；按 NASA 媒体使用指南，署名 NASA/GSFC，不得暗示 NASA 认可",
         description="月面高程，每度 16 像元，约 1.9 公里一个像元，相对半径 1737.4 公里的参考球面。"
-        "地图取南纬 40° 以南，每隔一个像元取样，用来算每个六边形的平均高程、最高点和起伏。",
+        "地图取月球南半球，每隔一个像元取样，用来算每个六边形的平均高程、最高点和起伏。",
         used_for=["月面地形", "透镜：高程", "地形阴影底图"],
     )
 

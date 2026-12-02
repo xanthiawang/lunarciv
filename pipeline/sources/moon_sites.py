@@ -51,7 +51,7 @@ class MoonSites(Source):
         publisher="发射场坐标：Wikidata；着陆点：各任务论文与 LROC 图像页；阿耳忒弥斯候选区：NASA 2024 年第 24-136 号新闻稿",
         homepage="https://www.wikidata.org/",
         license="Wikidata 为 CC0；着陆点坐标是事实数据，逐条注明出处",
-        description="四个中国航天发射场的经纬度，南纬 40° 以南的已着陆探测器和撞击点，以及 NASA 公布的九个"
+        description="四个中国航天发射场的经纬度，南半球的已着陆探测器和撞击点，以及 NASA 公布的九个"
         "阿耳忒弥斯候选着陆区。NASA 只公布了候选区名字，图上用同名 IAU 地貌的中心代替。",
         used_for=["火箭通道：发射场", "奇观：着陆站点"],
     )

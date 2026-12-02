@@ -239,7 +239,7 @@ export function install(app) {
       panel.onclick = onPanelClick;
       panel.onchange = (e) => { if (e.target.dataset.a === "name") { store.rename(e.target.value); render(); } };
       render();
-      if (store.town.town.landing == null) say("我们去月球南极建一座小镇吧！先在地图上点一块喜欢的地方，把着陆舱放下去。");
+      if (store.town.town.landing == null) say("我们去月球建一座小镇吧！先在地图上点一块喜欢的地方，把着陆舱放下去。");
       else flyHome();
     } else {
       app.ui.undock("left");
@@ -259,7 +259,7 @@ export function install(app) {
   app.on("mapclick", (ev) => {
     if (!building) return false;
     const cell = ev.cell;
-    if (cell == null || cell < 0 || raw.owner[cell] < 0) { say("那里在地图范围外，我们在南纬 40° 以南找块地吧。"); return true; }
+    if (cell == null || cell < 0 || raw.owner[cell] < 0) { say("那里在地图范围外，我们在月球南半球找块地吧。"); return true; }
     const landed = store.town.town.landing != null;
     if (!landed) {
       store.add("lander", cell, color);

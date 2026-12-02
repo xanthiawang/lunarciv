@@ -66,11 +66,11 @@ async function main() {
   const lensFile = lenses && Array.isArray(lenses.lenses) ? lenses : { vintage: "", groups: [], lenses: [] };
   const w = prepareWorld(world, cities, { resources });
   if (WORLD === "moon") {
-    document.title = "月面共建 · 用真实数据绘制的月球南极";
+    document.title = "月面共建 · 用真实数据绘制的月球南半球";
     document.body.style.background = SPACE_BG;
     const brand = document.querySelector(".brand");
     if (brand) {
-      brand.title = "月球南纬 40° 以南";
+      brand.title = "月球南半球";
       brand.querySelector(".brand-text").textContent = "月面共建";
       brand.querySelector(".brand-emblem").textContent = "☾";
     }

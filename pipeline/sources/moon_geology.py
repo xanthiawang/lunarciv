@@ -19,8 +19,8 @@ URL = "https://asc-astropedia.s3.us-west-2.amazonaws.com/Moon/Geology/Unified_Ge
 ZIP = "Unified_Geologic_Map_of_the_Moon_GIS_v2.zip"
 ROOT = "Unified_Geologic_Map_of_the_Moon_GIS/Lunar_GIS/"
 R_M = 1737400.0
-KEEP_SOUTH_OF = -38.0
-LINE_SOUTH_OF = -40.0
+KEEP_SOUTH_OF = 2.0
+LINE_SOUTH_OF = 0.0
 LINE_KINDS = {"crest of crater rim": "rim", "crest of buried crater": "buried", "ridge crest": "ridge",
               "graben trace": "graben", "lineament": "lineament", "channel (volcanic)": "channel",
               "basin ring": "ring"}

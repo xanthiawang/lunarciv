@@ -7,7 +7,7 @@ from ..core.source import Source, SourceInfo
 # the error matrix (columns 16-60, upper triangle; element order MgO, Al2O3, SiO2, CaO, TiO2, FeO, K, Th, U).
 BASE = "https://pds-geosciences.wustl.edu/lunar/lp-l-grs-5-elem-abundance-v1/lp_9001/data/"
 TAB, LBL = "lpgrs_high1_elem_abundance_2deg.tab", "lpgrs_high1_elem_abundance_2deg.lbl"
-KEEP_SOUTH_OF = -38.0
+KEEP_SOUTH_OF = 2.0
 # error-matrix diagonal E[i,i] column: 16 + 9i - i(i-1)/2
 SIGMA_COL = {"mgo": 16, "al2o3": 25, "sio2": 33, "cao": 40, "tio2": 46, "feo": 51, "k": 55, "th": 58}
 
@@ -19,9 +19,9 @@ class MoonGrs(Source):
         publisher="NASA 月球勘探者号任务，行星科学研究所 T. H. Prettyman 等，经 NASA 行星数据系统地球科学节点发布",
         homepage="https://pds-geosciences.wustl.edu/lunar/lp-l-grs-5-elem-abundance-v1/",
         license="NASA 数据，页面未写专门许可；引用 Prettyman et al. 2006, JGR 111, E12007",
-        description="伽马射线谱仪测得的月表主要氧化物和元素含量，每个像元约 2°，在南纬 40° 附近约 60 公里，比六边形粗。"
+        description="伽马射线谱仪测得的月表主要氧化物和元素含量，每个像元约 2°，在赤道附近约 60 公里，比六边形粗。"
         "地图取氧化亚铁、二氧化钛的重量百分比和钾、钍的百万分比，按格内采样点所落的像元求平均。",
-        used_for=["透镜：氧化亚铁、钍、钾、氧化镁、氧化铝、氧化钙、二氧化硅"],
+        used_for=["透镜：氧化亚铁、二氧化钛、钍、钾、氧化镁、氧化铝、氧化钙、二氧化硅"],
     )
 
     def fetch(self, force=False):

@@ -10,6 +10,9 @@ the map plane of moon/world.json at SIZE × SIZE pixels and writes an 8-bit grey
   the Sun sits at the horizon and moves round the whole sky).
 * A mild tone for height: high ground a little lighter, deep basins a little darker.
 
+Pixels more than PAST_EDGE_DEG north of the map edge are plain 128: the corners of the square frame reach past the
+antipode of the pole, where the projection folds, so they show no terrain.
+
 The browser draws it with the "hard-light" blend, so 128 leaves a hex colour unchanged. Standard library only: the
 PNG is written with zlib.
 """
@@ -31,12 +34,13 @@ REQUIRES = ["moon_lola", "moon/world.json"]
 PRODUCES = ["moon/relief.png"]
 
 NAME = "moon/relief.png"
-SIZE = 2048  # pixels per side; the map is about 3,100 km wide, so 1.5 km per pixel
+SIZE = 3072  # pixels per side; the map is about 5,060 km wide, so 1.6 km per pixel (LDEM_16 is 1.9 km)
 ALTITUDE_DEG = 45.0
 Z_FACTOR = 2.5  # vertical exaggeration: slopes averaged over 2 km are gentle
 TONE_M = 6000.0  # height difference from the median that gives the full height tone
 TONE_LEVELS = 26.0
 LIT_LEVELS, SHADOW_LEVELS = 105.0, 120.0
+PAST_EDGE_DEG = 1.0
 
 
 def _dem():
@@ -56,7 +60,8 @@ def _dem():
 
 
 def _heights(world: dict) -> array:
-    """Height in metres at every pixel centre of the SIZE × SIZE picture (bilinear from LDEM_16)."""
+    """Height in metres at every pixel centre of the SIZE × SIZE picture (bilinear from LDEM_16), and the mask of
+    pixels past the map edge."""
     dn, lines, samples, res, scale = _dem()
     half = world["projection"]["half"]
     side = world["width"]
@@ -64,6 +69,8 @@ def _heights(world: dict) -> array:
     two_r = 2 * MOON_R_KM
     hypot, asin, atan2, deg = math.hypot, math.asin, math.atan2, math.degrees
     out = array("f", bytes(4 * SIZE * SIZE))
+    past = bytearray(SIZE * SIZE)
+    edge = world["projection"]["edge_lat"] + PAST_EDGE_DEG
     k = 0
     for py in range(SIZE):
         dy = half - (py + 0.5) * step
@@ -71,6 +78,10 @@ def _heights(world: dict) -> array:
             dx = (px + 0.5) * step - half
             r = hypot(dx, dy)
             lat = deg(2 * asin(min(1.0, r / two_r))) - 90.0
+            if lat > edge:
+                past[k] = 1
+                k += 1
+                continue
             lon = deg(atan2(dx, dy)) % 360.0 if r > 0 else 0.0
             fr = (90.0 - lat) * res - 0.5
             fc = lon * res - 0.5
@@ -87,16 +98,17 @@ def _heights(world: dict) -> array:
             bot = dn[b + c0] + (dn[b + c1] - dn[b + c0]) * tc
             out[k] = (top + (bot - top) * tr) * scale
             k += 1
-    return out
+    return out, past
 
 
-def _shade(h: array, metres_per_px: float) -> list[bytes]:
+def _shade(h: array, past: bytearray, metres_per_px: float) -> list[bytes]:
     """Rows of grey bytes: hillshade plus the height tone."""
     alt = math.radians(ALTITUDE_DEG)
     lx = ly = -math.cos(alt) * math.sqrt(0.5)  # towards the light: left and up (y grows downward)
     lz = math.sin(alt)
     inv = Z_FACTOR / (2 * metres_per_px)
-    median = sorted(h[:: 97])[len(h[:: 97]) // 2]
+    inside = sorted(h[k] for k in range(0, len(h), 97) if not past[k])
+    median = inside[len(inside) // 2]
     sqrt = math.sqrt
     N = SIZE
     rows = []
@@ -106,6 +118,9 @@ def _shade(h: array, metres_per_px: float) -> list[bytes]:
         at = y * N
         row = bytearray(N)
         for x in range(N):
+            if past[at + x]:
+                row[x] = 128
+                continue
             xl = x - 1 if x else 0
             xr = x + 1 if x < N - 1 else x
             gx = (h[at + xr] - h[at + xl]) * inv
@@ -136,8 +151,8 @@ def _png(rows: list[bytes]) -> bytes:
 
 def build() -> None:
     world = json.loads((WEB_DATA / "moon" / "world.json").read_text())
-    h = _heights(world)
-    data = _png(_shade(h, world["width"] * 1000 / SIZE))
+    h, past = _heights(world)
+    data = _png(_shade(h, past, world["width"] * 1000 / SIZE))
     dest = WEB_DATA / NAME
     tmp = dest.with_suffix(".png.tmp")
     try:
@@ -146,7 +161,7 @@ def build() -> None:
     except OSError as err:
         raise RuntimeError(f"moon_relief: cannot write {dest}: {err}") from err
     print(f"    → web/data/{NAME} ({len(data) / 1e6:.1f} MB), {SIZE}×{SIZE} px, "
-          f"{world['width'] / SIZE:.2f} km per pixel, heights {min(h):.0f} to {max(h):.0f} m")
+          f"{world['width'] / SIZE:.2f} km per pixel, heights {min(h):.0f} to {max(h):.0f} m, {sum(past)} px past the map edge")
 
 
 def check(web_dir: Path) -> list[tuple[str, str]]:
