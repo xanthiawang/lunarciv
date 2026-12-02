@@ -47,7 +47,7 @@ from ..core.store import load_interim, load_interim_payload, write_web
 from ..sources import SOURCES
 
 REQUIRES = ["moon_lola", "moon_psr", "moon_names", "moon_sites", "moon_grs", "moon_geology", "moon_illum",
-            "moon_diviner", "moon_grail", "moon_diviner_gcp"]
+            "moon_diviner", "moon_grail", "moon_diviner_gcp", "moon_nac"]
 PRODUCES = ["moon/world.json", "moon/cities.json", "moon/nation.json", "moon/lenses.json", "moon/wonders.json",
             "moon/sources.json", "moon/rocket.json", "moon/geolines.json"]
 
@@ -661,7 +661,7 @@ def build() -> None:
                                    "back": "?"})
     users = {"moon_lola": ["moon"], "moon_psr": ["moon"], "moon_names": ["moon"], "moon_sites": ["moon", "rocket"],
              "moon_geology": ["moon"], "moon_grs": ["moon"], "moon_grail": ["moon"], "moon_illum": ["moon"],
-             "moon_diviner": ["moon"], "moon_diviner_gcp": ["moon"]}
+             "moon_diviner": ["moon"], "moon_diviner_gcp": ["moon"], "moon_nac": ["nac"]}
     write_web("moon/sources.json", _sources(list(users), users))
 
     print(f"    moon: {grid.cols}×{grid.rows} grid, {len(inside)} inside cells, relief cuts {[round(t) for t in th]} m, "

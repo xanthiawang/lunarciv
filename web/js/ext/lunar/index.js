@@ -3,7 +3,7 @@
 // China map (data/rocket.json): the four launch sites as rocket markers, and a 🚀 button that flies to ?world=moon.
 // Moon map (data/moon/rocket.json, data/moon/world.json labels, data/moon/geolines.json): named craters drawn as rings
 // at their IAU diameter with their names, the other named features (mountains, valleys, landing stations), the
-// geologic map's linear features with a switch in the 图层 menu, and a 🌏 button back to the China map. The flight is a short CSS animation, then a page load.
+// geologic map's linear features with a switch in the 图层 menu, the LROC close-ups (nac.js), and a 🌏 button back to the China map. The flight is a short CSS animation, then a page load.
 
 const css = `
 .rocket-btn { display: inline-flex; align-items: center; gap: 6px; }
@@ -22,6 +22,8 @@ function fly(label, href) {
   document.body.appendChild(el);
   setTimeout(() => { location.href = href; }, 1300);
 }
+
+import { installNac } from "./nac.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
@@ -61,6 +63,8 @@ export async function install(app) {
     });
     return;
   }
+
+  installNac(app);
 
   // Moon: the shaded-relief picture (pipeline/build/moon_relief.py) blended over the hex colours. 128 grey leaves a
   // colour unchanged, so lens colours stay readable; under a lens the picture is drawn fainter.
