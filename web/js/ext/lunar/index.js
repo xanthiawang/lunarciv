@@ -61,6 +61,28 @@ export async function install(app) {
     return;
   }
 
+  // Moon: the shaded-relief picture (pipeline/build/moon_relief.py) blended over the hex colours. 128 grey leaves a
+  // colour unchanged, so lens colours stay readable; under a lens the picture is drawn fainter.
+  const relief = new Image();
+  relief.onload = () => {
+    app.w.reliefImg = relief;
+    app.w.shadeK.fill(0); // the picture replaces the per-hex shading
+    app.registerStaticLayer({
+      id: "moon-relief", z: 25, minRpx: 0,
+      sig: () => (app.state.lens ? "lens" : "terrain"),
+      draw(ctx, vp, w) {
+        ctx.globalCompositeOperation = "hard-light";
+        ctx.globalAlpha = app.state.lens ? 0.75 : 1;
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = "high";
+        ctx.drawImage(relief, 0, 0, w.raw.width, w.raw.height);
+      },
+    });
+    app.recolor();
+  };
+  relief.onerror = () => console.warn("moon relief picture missing: data/moon/relief.png (run the moon_relief builder)");
+  relief.src = "data/moon/relief.png";
+
   // Moon: crater rings and names, largest first; a crater's name shows once its ring is big enough on screen.
   const craters = (app.w.raw.labels || []).filter((l) => l.kind === "crater" && Number.isFinite(l.x));
   if (!craters.length) return;

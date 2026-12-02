@@ -36,6 +36,10 @@ export const Z = Object.freeze({
   WATER: 10, LAND: 20, GRID: 30, GLYPHS: 40, RIVERS_BORDERS: 50, CITIES: 60, FOG: 70, RESOURCES: 80, LABELS: 90,
 });
 
+// lunar branch: with the shaded-relief picture loaded, small hill and peak glyphs only repeat what the picture
+// shows, so they wait until a hex is big enough to read (the "near" tier).
+const glyphsMinRpx = (w) => (w.reliefImg ? 22 : GLYPHS_MIN_RPX);
+
 /** Is a static layer drawn at this zoom? (its visible() and its minRpx / maxRpx range) */
 export function layerActive(l, Rpx) {
   if (!l || typeof l.draw !== "function") return false;
@@ -186,7 +190,7 @@ export function drawStatic(ctx, vp, w, opts) {
   // 4. Biome + relief glyphs (terrain view only, readable sizes only).
   lap("grid");
   upTo(Z.GLYPHS);
-  if (!opts.lens && Rpx > GLYPHS_MIN_RPX) drawTerrainGlyphs(ctx, cells, w, { Rpx, s, lod });
+  if (!opts.lens && Rpx > glyphsMinRpx(w)) drawTerrainGlyphs(ctx, cells, w, { Rpx, s, lod });
   lap("glyphs");
 
   // 5. Rivers and borders, clipped to the world rectangle.
@@ -266,7 +270,7 @@ export function warmSprites(ctx, vp, w, opts = {}) {
   const Rpx = grid.R * s;
   const lod = lodFor(Rpx);
   ctx.setTransform(dpr * s, 0, 0, dpr * s, -vp.x0 * dpr * s, -vp.y0 * dpr * s);
-  if (!opts.lens && Rpx > GLYPHS_MIN_RPX) {
+  if (!opts.lens && Rpx > glyphsMinRpx(w)) {
     const { r0, r1, c0, c1 } = grid.range(vp.x0, vp.y0, vp.x1, vp.y1);
     const cells = [];
     for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) cells.push(r * grid.cols + c);

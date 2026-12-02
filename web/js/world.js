@@ -148,7 +148,10 @@ function landRGB(w, i) {
   }
   const rel = w.relief[i];
   if (w.raw.body === "moon") {
-    // lunar branch: grey regolith, a little lighter on high ground and darker in deep basins; rough cells darker.
+    // lunar branch: once the shaded-relief picture (data/moon/relief.png, drawn by ext/lunar) is loaded it carries
+    // the height and the slopes, so the hex keeps its plain cover colour.
+    if (w.reliefImg) return c;
+    // Without the picture: grey regolith, a little lighter on high ground and darker in deep basins; rough cells darker.
     const t = Math.max(0, Math.min(1, (elev[i] + 5000) / 10000));
     c = shade(c, (t - 0.5) * 0.35);
     return rel >= 2 ? shade(c, rel === 3 ? -0.1 : -0.05) : c;
@@ -173,7 +176,7 @@ function terrainRGB(w, i) {
     return base;
   }
   let c = landRGB(w, i);
-  c = shade(c, (hash01(i, 7) - 0.5) * 0.08 + w.shadeK[i]);
+  if (!w.reliefImg) c = shade(c, (hash01(i, 7) - 0.5) * 0.08 + w.shadeK[i]);
   if (owner[i] === FOREIGN) c = mix(shade(desaturate(c, 0.6), -0.3), [70, 82, 96], 0.25); // fog of war
   return c;
 }

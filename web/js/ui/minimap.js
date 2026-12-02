@@ -39,6 +39,15 @@ export class Minimap {
       ctx.fillStyle = this.w.colors[i];
       ctx.fillRect((g.cx(i) - g.W / 2) * k, (g.cy(i) - g.H / 2) * k, cw, ch);
     }
+    // lunar branch: the shaded-relief picture over the cell colours, as on the main map.
+    const relief = this.w.reliefImg;
+    if (relief) {
+      ctx.save();
+      ctx.globalCompositeOperation = "hard-light";
+      ctx.globalAlpha = this.w.reliefAlpha ?? 1;
+      ctx.drawImage(relief, 0, 0, this.w.raw.width * k, this.w.raw.height * k);
+      ctx.restore();
+    }
     // The 南海诸岛 inset (world.json inset.box) as a framed box, so the thumbnail matches the map.
     const box = this.w.raw.inset?.box;
     if (Array.isArray(box) && box.length === 4) {

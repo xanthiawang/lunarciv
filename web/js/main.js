@@ -1,5 +1,5 @@
 import { Camera } from "./camera.js";
-import { prepareWorld, applyLens, stateIndex } from "./world.js";
+import { prepareWorld, applyLens, stateIndex, terrainColors } from "./world.js";
 import * as mapRender from "./render/map.js";
 import { drawBanners, clearBannerCaches } from "./render/banners.js";
 import { renderTopbar } from "./ui/topbar.js";
@@ -1221,6 +1221,14 @@ async function main() {
     // drawing
     requestDraw,
     invalidate() { cache.key = null; invalidateHighlight(); requestDraw(); },
+    // Recompute every cell colour (after an extension changed what the terrain colours depend on, e.g. w.reliefImg).
+    recolor() {
+      w.terrainColors = terrainColors(w);
+      applyLens(w, state.lens, state.band);
+      rebuildMinimap();
+      cache.key = null;
+      requestDraw();
+    },
     registerOverlay(o) {
       if (!o || typeof o.draw !== "function") throw new Error("registerOverlay({id, z, space, draw})");
       const k = overlays.findIndex((x) => x.id === o.id && o.id != null);
