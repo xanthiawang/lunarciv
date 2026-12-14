@@ -10,7 +10,8 @@
 import { BY_ID, COLORS, MODULES, PLOT_RADIUS, SLOTS } from "./catalogue.js";
 import { editWork, showWorks } from "./gallery.js";
 import { createHints } from "./hints.js";
-import { createSite } from "./site.js";
+import { installShowcase } from "./showcase.js";
+import { createSite, plotCells } from "./site.js";
 import { createStore } from "./store.js";
 
 const SLOT_POS = [[-0.34, -0.14], [0.34, -0.14], [0, 0.36]]; // × R, inside the hex
@@ -69,18 +70,7 @@ export function install(app) {
     const land = store.town.town.landing;
     if (land === plotKey) return plotSet;
     plotKey = land;
-    plotSet = new Set();
-    if (land == null) return plotSet;
-    let ring = [land];
-    plotSet.add(land);
-    for (let r = 0; r < PLOT_RADIUS; r++) {
-      const next = [];
-      for (const i of ring) for (let d = 0; d < 6; d++) {
-        const j = grid.neighbour(i, d);
-        if (j >= 0 && raw.owner[j] >= 0 && !plotSet.has(j)) { plotSet.add(j); next.push(j); }
-      }
-      ring = next;
-    }
+    plotSet = plotCells(grid, raw, land, PLOT_RADIUS);
     return plotSet;
   }
 
@@ -349,5 +339,6 @@ export function install(app) {
   });
 
   if (!store.persistent) app.ui.toast("这个浏览器不允许本地保存，建造只保留到关掉页面");
-  app.moonTown = { store, setBuilding, site, openEditor }; // for the console and tests
+  const showcase = installShowcase(app, { site, isBuilding: () => building });
+  app.moonTown = { store, setBuilding, site, openEditor, showcase }; // for the console and tests
 }

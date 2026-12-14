@@ -13,6 +13,23 @@
 //   sunlight  mean share of time the Sun is visible (lens "sunlight", south of 65°S only; null elsewhere)
 const mean = (v) => (v.length ? v.reduce((a, b) => a + b, 0) / v.length : null);
 
+// The hexes of a town: the landing hex and every map hex within `radius` steps of it.
+export function plotCells(grid, raw, landing, radius) {
+  const set = new Set();
+  if (landing == null) return set;
+  let ring = [landing];
+  set.add(landing);
+  for (let r = 0; r < radius; r++) {
+    const next = [];
+    for (const i of ring) for (let d = 0; d < 6; d++) {
+      const j = grid.neighbour(i, d);
+      if (j >= 0 && raw.owner[j] >= 0 && !set.has(j)) { set.add(j); next.push(j); }
+    }
+    ring = next;
+  }
+  return set;
+}
+
 export function createSite(app) {
   const raw = app.w.raw, grid = app.w.grid;
   const lens = (id) => (app.data.lenses?.lenses || []).find((l) => l.id === id) || null;
