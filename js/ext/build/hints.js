@@ -1,5 +1,5 @@
 // lunar branch: what 沐沐 says when you build on a hex. Design doc v7: Moon knowledge is not a rule; 沐沐 mentions it
-// while you build. Every sentence here is computed from the map's own data (moon/lenses.json, world.json, wonders.json)
+// while you build. Every sentence here is computed from the map's own data (moon/lenses.json, world.json, wonders.json, nac.json)
 // or is a plain physical fact, so nothing is made up for the cell. Unit types are the USGS unit names put into Chinese
 // by keyword (UNIT_ZH); an unknown name is shown as published.
 
@@ -27,6 +27,21 @@ export function createHints(app) {
   const craters = (raw.labels || []).filter((l) => l.kind === "crater");
   let landers = [];
   app.loadData("wonders").then((d) => { landers = (d?.wonders || []).filter((x) => x.rule === "lander"); }, () => {});
+  // LROC NAC stereo terrain models (moon/nac.json, pipeline/build/moon_nac.py): a group belongs to the cells its
+  // anchor or footprint corners fall in.
+  let nac = [];
+  app.loadData("nac").then((d) => {
+    nac = (d?.groups || []).map((g) => {
+      const cells = new Set([grid.cellAt(g.x, g.y)]);
+      for (const s of g.sites) for (let j = 0; j < s.footprint.length; j += 2) cells.add(grid.cellAt(s.footprint[j], s.footprint[j + 1]));
+      return { g, cells };
+    });
+  }, () => {});
+  const sp = (name) => (/^[A-Za-z0-9]/.test(name) ? ` ${name}` : name); // space between 汉字 and a Latin name
+  const span = (vals, unit) => {
+    const lo = Math.min(...vals), hi = Math.max(...vals);
+    return lo === hi ? `${lo} ${unit}` : `${lo} 到 ${hi} ${unit}`;
+  };
   const HEX_AREA = 1.5 * Math.sqrt(3) * grid.R * grid.R;
   const seen = new Map(); // cell → how many hints already shown there
   // Inverse of the map projection (pipeline/core/moon.py MoonProjection): south-polar Lambert azimuthal equal-area.
@@ -41,12 +56,25 @@ export function createHints(app) {
   function list(cell) {
     const x = grid.cx(cell), y = grid.cy(cell);
     const out = [];
+    const here = nac.find((n) => n.cells.has(cell));
+    if (here) {
+      const g = here.g, n = g.sites.length;
+      out.push(`这一格里有月球勘测轨道器窄角相机拍的立体地形模型${n > 1 ? ` ${n} 幅` : ""}，在${sp(g.name)}一带，高程每 ${span(g.sites.map((s) => s.post_m), "米")}一个点，和 LOLA 激光测高对比误差约 ${span(g.sites.map((s) => s.lola_rms_m), "米")}。点地图上的 🔍 能看近景照片和地形。`);
+      const lo = Math.min(...g.sites.map((s) => s.height_m[0])), hi = Math.max(...g.sites.map((s) => s.height_m[1]));
+      out.push(`在这片窄角相机地形模型里，最低处和最高处相差约 ${fmt(hi - lo)} 米。`);
+    }
     const inC = craters.filter((c) => Math.hypot(c.x - x, c.y - y) <= c.diameter_km / 2).sort((a, b) => a.diameter_km - b.diameter_km)[0];
     if (inC) out.push(`我们在 ${inC.name} 撞击坑里面，它直径大约 ${fmt(inC.diameter_km)} 公里。`);
     else if (craters.length) {
       const big = craters.filter((c) => c.major);
       const n = (big.length ? big : craters).reduce((a, c) => (Math.hypot(c.x - x, c.y - y) < Math.hypot(a.x - x, a.y - y) ? c : a));
       out.push(`离这里最近的大撞击坑是 ${n.name}，坑中心在 ${fmt(Math.hypot(n.x - x, n.y - y))} 公里外。`);
+    }
+    // nearest terrain model within 200 km when this cell has none of its own
+    let nearNac = null;
+    if (!here && nac.length) {
+      const n = nac.reduce((a, c) => (Math.hypot(c.g.x - x, c.g.y - y) < Math.hypot(a.g.x - x, a.g.y - y) ? c : a)).g;
+      if (Math.hypot(n.x - x, n.y - y) < 200) nearNac = n;
     }
     const p = psr?.values?.[cell];
     if (p != null && p > 0) {
@@ -57,8 +85,10 @@ export function createHints(app) {
     if (landers.length) {
       const n = landers.reduce((a, c) => (Math.hypot(c.x - x, c.y - y) < Math.hypot(a.x - x, a.y - y) ? c : a));
       const d = Math.hypot(n.x - x, n.y - y);
-      if (d < 400) out.push(`${n.name}就在 ${fmt(d)} 公里外。`);
+      // the same place may also have a terrain model nearby: then the NAC sentence below says the distance once
+      if (d < 400 && nearNac?.name !== n.name) out.push(`${n.name}就在 ${fmt(d)} 公里外。`);
     }
+    if (nearNac) out.push(`${fmt(Math.hypot(nearNac.x - x, nearNac.y - y))} 公里外的${sp(nearNac.name)}有窄角相机拍的高精度地形模型，点那里的 🔍 能看近景。`);
     // Earth: LOLA's terrain-aware visibility where the map has it (south of 65°S); elsewhere the lens carries the
     // geometric share of time (pipeline/build/moon.py _earth_geometric, earthL.model[cell] true), said as such, with
     // the Earth's height in the sky (90° minus the angle from the mean sub-Earth point 0°, 0°).
