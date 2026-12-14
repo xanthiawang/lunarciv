@@ -65,7 +65,7 @@ export async function shrink(file) {
 
 // Edit the work of one gallery module. onSave(work | null) returns true, false, or "unsaved" (kept for this visit only).
 export function editWork({ module, townName, fact, toast, onSave }) {
-  const w = module.work || { title: "", author: "", text: "", image: null };
+  const w = module.work || { title: "", author: "", text: "", image: null, source: "", ai: "" };
   let image = w.image || null;
   const d = modal("画廊里的作品", `
     <h2>🖼️ 画廊里的作品</h2>
@@ -73,6 +73,8 @@ export function editWork({ module, townName, fact, toast, onSave }) {
     <label>作品名字<input type="text" data-f="title" maxlength="${WORK_LIMITS.title}" value="${esc(w.title)}"></label>
     <label>作者或队伍<input type="text" data-f="author" maxlength="${WORK_LIMITS.author}" value="${esc(w.author)}"></label>
     <label>想说的话，哪种语言都可以<textarea data-f="text" maxlength="${WORK_LIMITS.text}">${esc(w.text)}</textarea></label>
+    <label>素材从哪里来，可以不填<input type="text" data-f="source" maxlength="${WORK_LIMITS.source}" value="${esc(w.source || "")}"></label>
+    <label>用了哪些 AI 工具，可以不填<input type="text" data-f="ai" maxlength="${WORK_LIMITS.ai}" value="${esc(w.ai || "")}"></label>
     <img class="pic" alt="" ${image ? `src="${image}"` : "hidden"}>
     <div class="row">
       <button class="btn" data-a="pick">选一张图</button>
@@ -100,7 +102,7 @@ export function editWork({ module, townName, fact, toast, onSave }) {
     else if (a === "clear") { onSave(null); d.close(); }
     else if (a === "save") {
       const val = (f) => d.$(`[data-f="${f}"]`).value.trim();
-      const work = { title: val("title"), author: val("author"), text: val("text"), image };
+      const work = { title: val("title"), author: val("author"), text: val("text"), source: val("source"), ai: val("ai"), image };
       if (!work.title && !work.text && !work.image) { toast("先写个名字、写句话，或者选一张图"); return; }
       const r = onSave(work);
       if (r === false) { toast("没存上：内容太长了"); return; }
@@ -120,6 +122,8 @@ export function showWorks({ items, townName, onEdit }) {
       ${k.author ? `<div class="by">${esc(k.author)}</div>` : ""}
       ${k.image ? `<img class="pic" alt="${esc(k.title)}" src="${k.image}">` : ""}
       ${k.text ? `<div class="work-text">${esc(k.text)}</div>` : ""}
+      ${k.source ? `<div class="muted">素材出处：${esc(k.source)}</div>` : ""}
+      ${k.ai ? `<div class="muted">用到的 AI 工具：${esc(k.ai)}</div>` : ""}
       <div class="muted">挂在「${esc(townName)}」的画廊里。${esc(fact || "")}</div>
       ${onEdit ? `<div class="row"><button class="btn" data-edit="${esc(m.id)}">改这件作品</button></div>` : ""}`;
   }).join("");
