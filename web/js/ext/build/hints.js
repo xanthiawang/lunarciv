@@ -94,7 +94,7 @@ export function createHints(app) {
     if (culture.length) {
       const n = culture.reduce((a, c) => (Math.hypot(c.x - x, c.y - y) < Math.hypot(a.x - x, a.y - y) ? c : a));
       const d = Math.hypot(n.x - x, n.y - y);
-      if (d < 600) out.push(`离这里 ${fmt(d)} 公里的${n.where}，留着一件人类带上月球的东西：${n.name}。${n.what}`);
+      if (d < 600) out.push(`离这里 ${fmt(d)} 公里的${sp(n.where)}，留着一件人类带上月球的东西：${n.name}。${n.what}`);
     }
     if (nearNac) out.push(`${fmt(Math.hypot(nearNac.x - x, nearNac.y - y))} 公里外的${sp(nearNac.name)}有窄角相机拍的高精度地形模型，点那里的 🔍 能看近景。`);
     // Earth: LOLA's terrain-aware visibility where the map has it (south of 65°S); elsewhere the lens carries the
