@@ -14,6 +14,7 @@ export const MODULES = [
   { id: "lamp", name: "路灯", glyph: "💡", desc: "长夜里的一点光。" },
   { id: "flag", name: "旗帜", glyph: "🚩", desc: "插在你喜欢的地方。" },
   { id: "statue", name: "雕塑", glyph: "🗿", desc: "什么都不干，就是好看。" },
+  { id: "gallery", name: "画廊", glyph: "🖼️", desc: "挂一件你的作品：一张图，一段话。" },
 ];
 
 export const BY_ID = new Map(MODULES.map((m) => [m.id, m]));

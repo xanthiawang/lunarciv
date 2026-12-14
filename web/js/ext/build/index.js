@@ -4,9 +4,13 @@
 // is that hex plus every hex within PLOT_RADIUS steps. Inside the town you place modules freely (three per hex, any
 // colour), remove them, undo, rename the town, and export or import the save. There are no resources, scores or
 // checks. Each placement makes 沐沐 say one thing about that hex, computed from the map's data (hints.js).
+// A 画廊 holds one work (gallery.js): placing it opens the editor, and clicking it outside building shows the work.
+// The panel also lists the site's readings (site.js), which an exported save carries along.
 // The save lives in this browser (store.js); nothing is sent anywhere.
 import { BY_ID, COLORS, MODULES, PLOT_RADIUS, SLOTS } from "./catalogue.js";
+import { editWork, showWorks } from "./gallery.js";
 import { createHints } from "./hints.js";
+import { createSite } from "./site.js";
 import { createStore } from "./store.js";
 
 const SLOT_POS = [[-0.34, -0.14], [0.34, -0.14], [0, 0.36]]; // × R, inside the hex
@@ -29,6 +33,12 @@ const css = `
 .build-panel .tool[aria-pressed=true] { outline: 1px solid var(--gold, #d8b25a); }
 .build-panel .muted { opacity: .7; font-size: 12px; line-height: 1.5; }
 .build-tally { font-size: 12px; line-height: 1.7; }
+.build-site { font-size: 12px; line-height: 1.6; border-top: 1px solid rgba(255,255,255,.12); padding-top: 8px; }
+.build-site summary { cursor: pointer; font-weight: 600; color: var(--gold, #d8b25a); }
+.build-site .r { display: grid; grid-template-columns: 20px 1fr; gap: 2px 4px; margin-top: 6px; }
+.build-site .r small { grid-column: 2; opacity: .65; }
+.build-works { display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
+.build-works button { text-align: left; }
 .mumu-bubble { position: fixed; left: 50%; bottom: 84px; transform: translateX(-50%); max-width: min(560px, calc(100vw - 32px));
   z-index: 50; padding: 10px 14px 10px 12px; border-radius: 14px; background: rgba(20,22,30,.92); border: 1px solid rgba(216,178,90,.5);
   color: #f4ead0; font-size: 14px; line-height: 1.55; display: flex; gap: 10px; align-items: flex-start; box-shadow: 0 6px 24px rgba(0,0,0,.4);
@@ -46,6 +56,8 @@ export function install(app) {
 
   const store = createStore(grid);
   const hints = createHints(app);
+  const site = createSite(app);
+  let siteOpen = false;
   let building = false;
   let selected = store.town.town.landing == null ? "lander" : "habitat";
   let color = COLORS[0];
@@ -142,6 +154,16 @@ export function install(app) {
           ctx.fillText(BY_ID.get(m.kind)?.glyph || "?", x, y + size * 0.04);
         }
       }
+      if (o.Rpx >= 9) {
+        // a gallery with a work in it gets a small gold tag
+        const R = grid.R, size = Math.max(11 / s, R * 0.42);
+        ctx.fillStyle = "#d8b25a";
+        for (const m of mods) {
+          if (m.kind !== "gallery" || !m.work) continue;
+          const [ox, oy] = SLOT_POS[m.slot] || [0, 0];
+          ctx.beginPath(); ctx.arc(grid.cx(m.cell) + ox * R + size * 0.5, grid.cy(m.cell) + oy * R - size * 0.5, size * 0.16, 0, 2 * Math.PI); ctx.fill();
+        }
+      }
       const land = store.town.town.landing;
       if (land != null && o.Rpx >= 4) {
         const fs = Math.max(12, Math.min(18, o.Rpx * 0.5)) / s;
@@ -161,7 +183,9 @@ export function install(app) {
     },
     tooltip: (c) => {
       const list = store.at(c).sort((a, b) => a.slot - b.slot);
-      return `<b>${esc(store.town.town.name)}</b><br>${list.map((m) => `${BY_ID.get(m.kind).glyph} ${esc(BY_ID.get(m.kind).name)}`).join("<br>")}`;
+      const row = (m) => `${BY_ID.get(m.kind).glyph} ${esc(BY_ID.get(m.kind).name)}${m.work ? `：${esc(m.work.title || "没有名字的作品")}` : ""}`;
+      const tip = !building && list.some((m) => m.work) ? '<br><span class="muted">点一下看作品</span>' : "";
+      return `<b>${esc(store.town.town.name)}</b><br>${list.map(row).join("<br>")}${tip}`;
     },
   });
 
@@ -191,6 +215,8 @@ export function install(app) {
         <div class="build-tally">${t.modules.length
           ? `已建 ${t.modules.length} 件，占 ${cells} 格：` + [...counts].map(([k, n]) => `${BY_ID.get(k).glyph}${esc(BY_ID.get(k).name)} ${n}`).join("　")
           : "还没有建任何东西。"}</div>
+        ${galleriesHtml(t)}
+        ${landed ? siteHtml() : ""}
         <div class="row">
           <button class="btn" data-a="export">导出存档</button>
           <button class="btn" data-a="import">导入存档</button>
@@ -199,9 +225,30 @@ export function install(app) {
         <div class="muted">${store.persistent ? "存档自动保存在这台电脑的浏览器里，不会上传。" : "这个浏览器不允许本地保存：关掉页面后，这次建的会消失。可以先导出存档。"}</div>
       </div>`;
   }
+  function galleriesHtml(t) {
+    const gs = t.modules.filter((m) => m.kind === "gallery");
+    if (!gs.length) return "";
+    return `<div class="build-works">${gs.map((m, i) => `<button class="btn" data-work="${esc(m.id)}">🖼️ 画廊 ${i + 1}：${m.work ? esc(m.work.title || "没有名字的作品") : "还空着，点这里挂作品"}</button>`).join("")}</div>`;
+  }
+  function siteNow() {
+    const land = store.town.town.landing;
+    return land == null ? null : site.readings(plot(), land);
+  }
+  function siteHtml() {
+    const rows = site.lines(siteNow()).map(([g, name, val, cmp]) => `<span>${g}</span><span>${esc(name)}：${esc(val)}</span>${cmp ? `<small>${esc(cmp)}</small>` : ""}`).join("");
+    return `<details class="build-site" ${siteOpen ? "open" : ""}><summary>这块地的读数</summary><div class="r">${rows}</div>
+      <div class="muted" style="margin-top:6px">按地图数据对小镇 ${plot().size} 格算出来的，是读数，不是评分。导出存档时会一起写进文件。</div></details>`;
+  }
+  function openEditor(id) {
+    const m = store.town.modules.find((x) => x.id === id);
+    if (!m) return;
+    editWork({ module: m, townName: store.town.town.name, fact: site.earthLine(m.cell), toast: (s) => app.ui.toast(s),
+      onSave: (work) => store.setWork(id, work) });
+  }
   function onPanelClick(e) {
     const b = e.target.closest("button");
     if (!b) return;
+    if (b.dataset.work) return openEditor(b.dataset.work);
     if (b.dataset.mod) selected = b.dataset.mod;
     else if (b.dataset.color) color = b.dataset.color;
     else if (b.dataset.tool) tool = b.dataset.tool;
@@ -209,7 +256,7 @@ export function install(app) {
     else if (b.dataset.a === "undo") { if (!store.undo()) app.ui.toast("没有可以撤销的了"); }
     else if (b.dataset.a === "export") {
       const a = document.createElement("a");
-      a.href = URL.createObjectURL(new Blob([store.exportJSON()], { type: "application/json" }));
+      a.href = URL.createObjectURL(new Blob([store.exportJSON(siteNow())], { type: "application/json" }));
       a.download = `${store.town.town.name}.lunar-town.json`;
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 1000);
@@ -238,6 +285,7 @@ export function install(app) {
       panel = app.ui.dock("left", { width: 300, label: "建造" });
       panel.onclick = onPanelClick;
       panel.onchange = (e) => { if (e.target.dataset.a === "name") { store.rename(e.target.value); render(); } };
+      panel.addEventListener("toggle", (e) => { if (e.target.classList?.contains("build-site")) siteOpen = e.target.open; }, true);
       render();
       if (store.town.town.landing == null) say("我们去月球建一座小镇吧！先在地图上点一块喜欢的地方，把着陆舱放下去。");
       else flyHome();
@@ -257,7 +305,13 @@ export function install(app) {
 
   // --- map clicks ------------------------------------------------------------------------------------------------
   app.on("mapclick", (ev) => {
-    if (!building) return false;
+    if (!building) {
+      // outside building, a click on a hex with a hung work shows it
+      const hung = ev.cell != null && ev.cell >= 0 ? store.at(ev.cell).filter((m) => m.kind === "gallery" && m.work) : [];
+      if (!hung.length) return false;
+      showWorks({ items: hung.map((m) => ({ module: m, fact: site.earthLine(m.cell) })), townName: store.town.town.name, onEdit: openEditor });
+      return true;
+    }
     const cell = ev.cell;
     if (cell == null || cell < 0 || raw.owner[cell] < 0) { say("那里在地图范围外，我们在月球南半球找块地吧。"); return true; }
     const landed = store.town.town.landing != null;
@@ -279,6 +333,7 @@ export function install(app) {
     if (selected === "lander") { say("我们已经有着陆舱了，换一件别的吧。"); return true; }
     const m = store.add(selected, cell, color);
     if (!m) say(`这一格已经放满 ${SLOTS} 件了，换一格吧。`);
+    else if (m.kind === "gallery") { say(`画廊建好了。${site.earthLine(cell)}想挂一件什么作品？`); openEditor(m.id); }
     else say(hints.next(cell));
     return true;
   });
@@ -294,5 +349,5 @@ export function install(app) {
   });
 
   if (!store.persistent) app.ui.toast("这个浏览器不允许本地保存，建造只保留到关掉页面");
-  app.moonTown = { store, setBuilding }; // for the console and tests
+  app.moonTown = { store, setBuilding, site, openEditor }; // for the console and tests
 }

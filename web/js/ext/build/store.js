@@ -4,10 +4,21 @@
 // Save format, version 1:
 //   { version: 1, world: "moon", grid: {radius, cols, rows},       // the map the cells refer to
 //     town: { name, landing: cell, created, updated },             // landing = null before the first landing
-//     modules: [{ id, kind, cell, slot, color, t }] }              // kind = catalogue id; slot 0..SLOTS-1; t = ms
+//     modules: [{ id, kind, cell, slot, color, t, work? }] }       // kind = catalogue id; slot 0..SLOTS-1; t = ms
+// A 画廊 module may carry one work: work = { title, author, text, image, t }, image = null or a small JPEG data URL
+// (gallery.js shrinks the picture before it gets here). An exported file may also carry `site`, the readings of
+// site.js at export time; import drops it, because readings are recomputed from the map.
 import { BY_ID, COLORS, SLOTS } from "./catalogue.js";
 
 const KEY = "lunarciv.moon.town.v1";
+export const WORK_LIMITS = { title: 40, author: 40, text: 600, image: 400_000 }; // characters; image = data URL length
+
+function validWork(k) {
+  if (k == null) return true;
+  if (typeof k !== "object") return false;
+  for (const f of ["title", "author", "text"]) if (typeof k[f] !== "string" || k[f].length > WORK_LIMITS[f]) return false;
+  return k.image == null || (typeof k.image === "string" && k.image.startsWith("data:image/") && k.image.length <= WORK_LIMITS.image);
+}
 
 export function createStore(grid) {
   let persistent = true;
@@ -24,7 +35,7 @@ export function createStore(grid) {
     if (!t || t.version !== 1 || t.world !== "moon" || !t.town || !Array.isArray(t.modules)) return false;
     if (!t.grid || t.grid.cols !== grid.cols || t.grid.rows !== grid.rows) return false;
     return t.modules.every((m) => BY_ID.has(m.kind) && Number.isInteger(m.cell) && m.cell >= 0 && m.cell < grid.size
-      && Number.isInteger(m.slot) && m.slot >= 0 && m.slot < SLOTS);
+      && Number.isInteger(m.slot) && m.slot >= 0 && m.slot < SLOTS && validWork(m.work));
   }
   function load() {
     try {
@@ -35,12 +46,16 @@ export function createStore(grid) {
       return null;
     }
   }
+  let lastSaveOk = true;
   function save() {
     town.town.updated = Date.now();
     try {
       localStorage.setItem(KEY, JSON.stringify(town));
+      lastSaveOk = true;
     } catch {
+      // storage blocked, or full (pictures are the only large thing a save holds)
       persistent = false;
+      lastSaveOk = false;
     }
     version++;
     for (const fn of listeners) fn();
@@ -94,15 +109,25 @@ export function createStore(grid) {
       save();
       return true;
     },
+    // Put a work in a 画廊 (or take it out with null). Returns false when the module or the work is not acceptable.
+    setWork(id, work) {
+      const m = town.modules.find((x) => x.id === id);
+      if (!m || m.kind !== "gallery" || !validWork(work)) return false;
+      if (work) m.work = { title: work.title, author: work.author, text: work.text, image: work.image ?? null, t: Date.now() };
+      else delete m.work;
+      save();
+      return lastSaveOk || !work?.image ? true : "unsaved";
+    },
     rename(name) {
       town.town.name = String(name || "").trim().slice(0, 24) || "我的月面小镇";
       save();
     },
-    exportJSON: () => JSON.stringify(town, null, 1),
+    exportJSON: (site) => JSON.stringify(site ? { ...town, site } : town, null, 1),
     importJSON(text) {
       let t;
       try { t = JSON.parse(text); } catch { return false; }
       if (!valid(t)) return false;
+      delete t.site;
       town = t;
       undo.length = 0;
       save();
