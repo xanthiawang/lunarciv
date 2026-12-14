@@ -49,7 +49,7 @@ from ..sources import SOURCES
 REQUIRES = ["moon_lola", "moon_psr", "moon_names", "moon_sites", "moon_grs", "moon_geology", "moon_illum",
             "moon_diviner", "moon_grail", "moon_diviner_gcp", "moon_nac"]
 PRODUCES = ["moon/world.json", "moon/cities.json", "moon/nation.json", "moon/lenses.json", "moon/wonders.json",
-            "moon/sources.json", "moon/rocket.json", "moon/geolines.json"]
+            "moon/sources.json", "moon/rocket.json", "moon/geolines.json", "moon/culture.json"]
 
 EDGE_LAT = 0.0
 RADIUS_KM = 25.0
@@ -519,6 +519,31 @@ def build() -> None:
         "wonders": wonders,
     })
 
+    # Cultural objects: each sits at its lander or impact point; a planned one at the centre of an IAU stand-in.
+    by_site = {s["id"]: s for s in sites["landers"]}
+    culture = []
+    for c in sites.get("culture", []):
+        if c["site"]:
+            s = by_site[c["site"]]
+            if s["lat"] > EDGE_LAT:
+                continue
+            lon, lat, where, approx = s["lon"], s["lat"], s["name"], bool(s.get("approx"))
+        else:
+            f = feat.get(c["proxy"])
+            if not f:
+                print(f"    ! culture stand-in {c['proxy']!r} not in the IAU list; left out")
+                continue
+            lon, lat, where, approx = f["lon"], f["lat"], f"{c['proxy']} 的中心，是代替位置", True
+        x, y = proj(lon, lat)
+        culture.append({"id": c["id"], "name": c["name"], "what": c["what"], "year": c["year"], "status": c["status"],
+                        "site": c["site"], "where": where, "approx": approx, "url": c["url"], "site_urls": c["site_urls"],
+                        "x": round(x, 1), "y": round(y, 1), "cell": grid.cell_at(x, y)})
+    write_web("moon/culture.json", {
+        "version": 1, "vintage": sites.get("vintage", ""), "source": "moon_sites",
+        "status": {"landed": "已在月面", "claimed": "传闻，没有得到证实", "planned": "计划中，还没有发射"},
+        "items": culture,
+    })
+
     inside = [i for i in range(n) if owner[i] >= 0]
     psr_inside = [psr_val[i] for i in inside if psr_val[i] is not None]
     lenses = [
@@ -710,4 +735,14 @@ def check(web_dir: Path) -> list[tuple[str, str]]:
                     f"kinds without a name {sorted(unknown)}"))
     else:
         out.append(("FAIL", "moon/geolines.json missing"))
+    cu = Path(web_dir) / "moon" / "culture.json"
+    if cu.exists():
+        c = json.loads(cu.read_text())
+        side = w["width"]
+        bad = [i["id"] for i in c["items"] if not (0 <= i["x"] <= side and 0 <= i["y"] <= side) or not i["url"].startswith("https://")
+               or i["status"] not in c["status"] or w["owner"][i["cell"]] < 0]
+        out.append(("PASS" if c["items"] and not bad else "FAIL",
+                    f"moon/culture.json: {len(c['items'])} objects, each on the map with a status and a source; bad: {bad}"))
+    else:
+        out.append(("FAIL", "moon/culture.json missing"))
     return out

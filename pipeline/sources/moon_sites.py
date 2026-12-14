@@ -79,6 +79,50 @@ ARTEMIS = [
 ]
 ARTEMIS_URL = "https://www.nasa.gov/news-release/nasa-provides-update-on-artemis-iii-moon-landing-regions/"
 
+# Art, mementos and memorial objects on the southern hemisphere, each tied to a lander or impact point above (the object
+# is at that spacecraft, so it takes that position). Each page was loaded on 2026-12-14 and the fact read on it.
+# status: "landed" = on the surface; "claimed" = said to be there, never confirmed by the agency; "planned" = not yet
+# launched. A planned object has no lander row: it is placed at the centre of an IAU feature and says so.
+CULTURE = [
+    # id, lander id or None, IAU stand-in or None, name, what, year, status, source URL
+    ("koons", "im1", None, "Jeff Koons《月相》",
+     "125 件小型月相雕塑，装在奥德修斯着陆器外侧的透明盒里。着陆器落月后侧翻，雕塑一直留在月面。", 2024, "landed",
+     "https://www.scientificamerican.com/article/how-jeff-koonss-lunar-artwork-could-outlast-all-of-humanity/"),
+    ("codex_nova", "im1", None, "Lunar Codex Nova 档案",
+     "Lunar Codex 项目的一份艺术档案，随 IM-1 任务到达月面。", 2024, "landed", "https://www.lunarcodex.com/"),
+    ("codex_minerva", "im2", None, "Lunar Codex Minerva 档案",
+     "Lunar Codex 项目的一份艺术档案，随 IM-2 任务到达月面。", 2025, "landed", "https://www.lunarcodex.com/"),
+    ("shoemaker", "lp", None, "Eugene Shoemaker 的骨灰",
+     "月球勘探者号带着行星地质学家 Shoemaker 的一部分骨灰，1999 年 7 月 31 日撞进后来以他命名的撞击坑。", 1999, "landed",
+     "https://science.nasa.gov/mission/lunar-prospector"),
+    ("duke_photo", "a16", None, "Charlie Duke 的全家福",
+     "宇航员 Duke 把一张全家合影留在月面，一起留下的还有一枚美国空军成立 25 周年纪念章。", 1972, "landed",
+     "https://www.airandspaceforces.com/article/airman-on-the-moon/"),
+    ("golf", "a14", None, "Shepard 的高尔夫球",
+     "宇航员 Shepard 在月面打了高尔夫球，Mitchell 把一根取样工具杆当标枪掷了出去。NASA 的照片里，球和杆并排躺在月面上。", 1971,
+     "landed", "https://artsandculture.google.com/asset/view-of-javelin-and-golf-ball-on-lunar-surface-during-apollo-14-eva/NQFbd5xsO_l_WQ"),
+    ("a14_plaque", "a14", None, "阿波罗 14 号纪念牌",
+     "固定在登月舱下降级上的纪念牌，随下降级留在月面。", 1971, "landed",
+     "https://science.nasa.gov/resource/plaque-the-apollo-14-crew-will-leave-on-the-moon"),
+    ("moon_museum", "a12", None, "Moon Museum 陶瓷片",
+     "艺术家 Forrest Myers 说，一块刻着六位艺术家小画的陶瓷片被悄悄装上了登月舱。NASA 没有批准过，也没有证实过。", 1969, "claimed",
+     "https://www.wgcu.org/arts-and-culture/2025-10-07/in-1968-rauschenberg-participated-in-clandestine-operation-to-land-art-on-the-moon"),
+    ("ce4_bio", "ce4", None, "嫦娥四号上发芽的棉花",
+     "嫦娥四号带着一个装有种子的密封罐，里面的棉花种子发了芽，这是第一次有植物在月球上发芽。", 2019, "landed",
+     "https://www.nature.com/articles/d41586-019-00159-0"),
+    ("kaguya_names", "kaguya", None, "月亮女神号上的名字和留言",
+     "探测器带着向公众征集的约 41 万份名字和留言，2009 年随探测器撞上月面。", 2009, "landed",
+     "https://selene.tksc.jaxa.jp/en/new/new2007_e.htm"),
+    ("moon_bound", None, "Mons Mouton", "Moon Bound 微型艺术家书",
+     "Moon Gallery Foundation 的一本 1 立方厘米的小书，收了 49 件作品，装在 LifeShip 的容器里，计划去月球南极，还没有发射。"
+     "官方没有公布着陆坐标：着陆器运营方 2026 年 10 月说选址在 Mons Mouton 附近，NASA 的任务页面写的是 Nobile 坑。", 2027, "planned",
+     "https://moongallery.eu/moon-bound-book/"),
+]
+CULTURE_SITE_URLS = {
+    "moon_bound": ["https://voyagertechnologies.com/insights/how-voyager-chose-griffins-lunar-landing-site/",
+                   "https://www.nasa.gov/event/clps-flight-astrobotics-griffin-mission-one/"],
+}
+
 
 class MoonSites(Source):
     info = SourceInfo(
@@ -88,8 +132,9 @@ class MoonSites(Source):
         homepage="https://www.wikidata.org/",
         license="Wikidata 为 CC0；着陆点坐标是事实数据，逐条注明出处",
         description="四个中国航天发射场的经纬度，南半球的已着陆探测器和撞击点，以及 NASA 公布的九个"
-        "阿耳忒弥斯候选着陆区。NASA 只公布了候选区名字，图上用同名 IAU 地貌的中心代替。",
-        used_for=["火箭通道：发射场", "奇观：着陆站点"],
+        "阿耳忒弥斯候选着陆区。NASA 只公布了候选区名字，图上用同名 IAU 地貌的中心代替。另有南半球月面上的"
+        "艺术品、纪念物和私人物件，逐条注明出处，并标明是已在月面、只是传闻，还是尚未发射。",
+        used_for=["火箭通道：发射场", "奇观：着陆站点", "月面文化物件图层"],
     )
 
     def fetch(self, force=False):
@@ -108,11 +153,21 @@ class MoonSites(Source):
                    for i, n, k, la, lo, y, c, iau, u in LANDERS]
         if len({l["id"] for l in landers}) != len(landers):
             raise RuntimeError("moon_sites: duplicate lander id")
+        ids = {l["id"] for l in landers}
+        culture = [{"id": i, "site": site, "proxy": proxy, "name": n, "what": w, "year": y, "status": st, "url": u,
+                    "site_urls": CULTURE_SITE_URLS.get(i, [])}
+                   for i, site, proxy, n, w, y, st, u in CULTURE]
+        for c in culture:
+            if (c["site"] is None) == (c["proxy"] is None) or (c["site"] and c["site"] not in ids):
+                raise RuntimeError(f"moon_sites: culture row {c['id']} needs exactly one of a known lander id or a stand-in")
+            if c["status"] not in ("landed", "claimed", "planned"):
+                raise RuntimeError(f"moon_sites: culture row {c['id']} has unknown status {c['status']}")
         return {
-            "vintage": "2026-11-27 核对，南半球部分 2026-12-02 核对",
+            "vintage": "2026-11-27 核对，南半球部分 2026-12-02 核对，文化物件 2026-12-14 核对",
             "_files": [f"{q}.json" for q in LAUNCH],
             "launch": launch,
             "landers": landers,
             "artemis": [{"name": a, "proxy": p} for a, p in ARTEMIS],
             "artemis_url": ARTEMIS_URL,
+            "culture": culture,
         }

@@ -196,6 +196,54 @@ export async function install(app) {
     });
   }
 
+  // Moon: art, mementos and memorial objects (moon/culture.json, from the moon_sites table). Objects in the same hex
+  // share one 🎨 mark, drawn up and to the right of the lander's own mark; the tooltip lists them with their status.
+  const cultureOn = { v: true };
+  app.loadData("culture").then((c) => {
+    if (!c?.items?.length) return;
+    const groups = new Map();
+    for (const it of c.items) {
+      if (!groups.has(it.cell)) groups.set(it.cell, { x: it.x, y: it.y, items: [] });
+      groups.get(it.cell).items.push(it);
+    }
+    const marks = [...groups.values()];
+    const OFF = 15; // px
+    const host = (u) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return ""; } };
+    app.ui.addMapToggle({
+      id: "culture", label: "月面文化物件", icon: "l-age", default: true,
+      title: "留在月球南半球的艺术品、纪念物和私人物件，逐条注明出处，并标明是已在月面、只是传闻，还是尚未发射",
+      get: () => cultureOn.v, set: (v) => { cultureOn.v = !!v; app.requestDraw(); },
+    });
+    app.registerStaticLayer({
+      id: "moon-culture", z: 70.5, minRpx: 1.2,
+      sig: () => `v1|${cultureOn.v ? 1 : 0}`,
+      draw(ctx, vp) {
+        if (!cultureOn.v) return;
+        const s = vp.s, size = 17 / s;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.font = `${size}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`;
+        for (const m of marks) {
+          const x = m.x + OFF / s, y = m.y - OFF / s;
+          ctx.globalAlpha = m.items.every((i) => i.status !== "landed") ? 0.6 : 1; // nothing confirmed on the surface here
+          ctx.fillStyle = "rgba(20,22,30,.85)";
+          ctx.beginPath(); ctx.arc(x, y, size * 0.72, 0, 2 * Math.PI); ctx.fill();
+          ctx.strokeStyle = "#d8b25a"; ctx.lineWidth = 1.3 / s; ctx.stroke();
+          ctx.fillStyle = "#fff";
+          ctx.fillText("🎨", x, y + size * 0.05);
+        }
+        ctx.globalAlpha = 1;
+      },
+      hit: (x, y, Rpx) => {
+        if (!cultureOn.v) return null;
+        const k = app.w.grid.R / Rpx; // km per px
+        return marks.find((m) => Math.hypot(m.x + OFF * k - x, m.y - OFF * k - y) <= 13 * k) || null;
+      },
+      tooltip: (m) => m.items.map((i) => `<b>${esc(i.name)}</b> · ${i.year} · ${esc(c.status[i.status] || i.status)}<br>${esc(i.what)}`
+        + `<br><span class="muted">位置：${esc(i.where)}${i.approx && i.site ? "，是估算值" : ""} · 出处：${esc(host(i.url))}</span>`).join("<br><br>"),
+    });
+  }, () => {});
+
   // Moon: crater rings and names, largest first; a crater's name shows once its ring is big enough on screen. Craters
   // from LABEL_MIN_DIAMETER_KM up ("major") show their ring from the whole-map view; the smaller ones and the satellite
   // craters only when their ring is larger on screen, so the whole map does not fill with circles.
