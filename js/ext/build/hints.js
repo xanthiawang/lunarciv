@@ -1,5 +1,6 @@
 // lunar branch: what 沐沐 says when you build on a hex. Design doc v7: Moon knowledge is not a rule; 沐沐 mentions it
-// while you build. Every sentence here is computed from the map's own data (moon/lenses.json, world.json, wonders.json, nac.json)
+// while you build. Every sentence here is computed from the map's own data (moon/lenses.json, world.json, wonders.json, nac.json,
+// culture.json)
 // or is a plain physical fact, so nothing is made up for the cell. Unit types are the USGS unit names put into Chinese
 // by keyword (UNIT_ZH); an unknown name is shown as published.
 
@@ -27,6 +28,8 @@ export function createHints(app) {
   const craters = (raw.labels || []).filter((l) => l.kind === "crater");
   let landers = [];
   app.loadData("wonders").then((d) => { landers = (d?.wonders || []).filter((x) => x.rule === "lander"); }, () => {});
+  let culture = []; // art and mementos on the surface (moon/culture.json); only the ones already there are mentioned
+  app.loadData("culture").then((d) => { culture = (d?.items || []).filter((i) => i.status === "landed"); }, () => {});
   // LROC NAC stereo terrain models (moon/nac.json, pipeline/build/moon_nac.py): a group belongs to the cells its
   // anchor or footprint corners fall in.
   let nac = [];
@@ -87,6 +90,11 @@ export function createHints(app) {
       const d = Math.hypot(n.x - x, n.y - y);
       // the same place may also have a terrain model nearby: then the NAC sentence below says the distance once
       if (d < 400 && nearNac?.name !== n.name) out.push(`${n.name}就在 ${fmt(d)} 公里外。`);
+    }
+    if (culture.length) {
+      const n = culture.reduce((a, c) => (Math.hypot(c.x - x, c.y - y) < Math.hypot(a.x - x, a.y - y) ? c : a));
+      const d = Math.hypot(n.x - x, n.y - y);
+      if (d < 600) out.push(`离这里 ${fmt(d)} 公里的${sp(n.where)}，留着一件人类带上月球的东西：${n.name}。${n.what}`);
     }
     if (nearNac) out.push(`${fmt(Math.hypot(nearNac.x - x, nearNac.y - y))} 公里外的${sp(nearNac.name)}有窄角相机拍的高精度地形模型，点那里的 🔍 能看近景。`);
     // Earth: LOLA's terrain-aware visibility where the map has it (south of 65°S); elsewhere the lens carries the
